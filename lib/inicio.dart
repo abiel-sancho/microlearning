@@ -37,6 +37,8 @@ class _InicioScreenState extends State<InicioScreen> {
   // Não confundir com as revisões espaçadas (SM-2) acima.
   int? _aguardandoRevisao;
   int _atrasadas = 0;
+  // Admin: atrasadas ou sem colega na disciplina (migration 13, M4.1).
+  int _paraCoordenacao = 0;
 
   // Reportes de erro abertos (professor: dos próprios conteúdos; admin: todos).
   int? _reportesAbertos;
@@ -125,9 +127,15 @@ class _InicioScreenState extends State<InicioScreen> {
             .maybeSingle();
         if (!mounted) return;
         if (micro == null) {
+          // O aluno não enxerga arquivados (RLS): a função da migration 12
+          // diz só se o código existiu (CLAUDE.md 5.9).
+          final indisponivel = await _codigoArquivado(codigo);
+          if (!mounted) return;
           mensageiro.showSnackBar(SnackBar(
-            content: Text('Nenhum conteúdo disponível com o código $codigo. '
-                'Confira com seu professor.'),
+            content: Text(indisponivel
+                ? 'Conteúdo indisponível: o conteúdo $codigo foi retirado pela coordenação.'
+                : 'Nenhum conteúdo disponível com o código $codigo. '
+                    'Confira com seu professor.'),
           ));
           return;
         }
@@ -148,6 +156,21 @@ class _InicioScreenState extends State<InicioScreen> {
       ));
     } finally {
       if (mounted) setState(() => _buscando = false);
+    }
+  }
+
+  /// true se o código só existe em conteúdo arquivado (`situacao_do_codigo`).
+  /// Erro na consulta: false (cai na mensagem de "nenhum conteúdo").
+  Future<bool> _codigoArquivado(String codigo) async {
+    try {
+      final situacao = await _supabase.rpc(
+        'situacao_do_codigo',
+        params: {'p_codigo': codigo},
+      );
+      return situacao == 'indisponivel';
+    } catch (erro, pilha) {
+      debugPrint('Erro ao consultar a situação do código: $erro\n$pilha');
+      return false;
     }
   }
 
@@ -281,6 +304,8 @@ class _InicioScreenState extends State<InicioScreen> {
       setState(() {
         _aguardandoRevisao = linhas.length;
         _atrasadas = linhas.where((l) => (l as Map)['atrasada'] == true).length;
+        _paraCoordenacao =
+            linhas.where((l) => (l as Map)['para_coordenacao'] == true).length;
       });
     } catch (erro, pilha) {
       // Sem a contagem, o cartão aparece sem o número.
@@ -674,7 +699,14 @@ class _InicioScreenState extends State<InicioScreen> {
             ),
             const SizedBox(height: 8),
             Text(texto),
-            if (_atrasadas > 0)
+            // Admin: o que é da coordenação (atrasadas ou sem colega).
+            // Professor: as atrasadas, como antes.
+            if (_papel == 'admin' && _paraCoordenacao > 0)
+              Text(
+                '$_paraCoordenacao para a coordenação',
+                style: TextStyle(color: tema.colorScheme.error),
+              )
+            else if (_papel != 'admin' && _atrasadas > 0)
               Text(
                 _atrasadas == 1 ? '1 atrasada (mais de 7 dias)' : '$_atrasadas atrasadas (mais de 7 dias)',
                 style: TextStyle(color: tema.colorScheme.error),
