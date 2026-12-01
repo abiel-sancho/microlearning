@@ -8,7 +8,9 @@ import 'package:testeapp/tema.dart';
 ///
 /// - [RevisoesPendentes]: fila de quem está logado, pela função
 ///   `revisoes_pendentes()` (professor: colegas das suas disciplinas, menos os
-///   próprios; admin: todos). Atrasados (> 7 dias) primeiro.
+///   próprios; admin: todos, menos os próprios). O que é da coordenação
+///   (atrasado há mais de 7 dias ou sem colega na disciplina, migration 13)
+///   vem primeiro; o admin vê esses itens numa seção própria.
 /// - [AvaliarConteudo]: ficha, questões e rubrica de 7 critérios. A decisão é
 ///   gravada e CALCULADA pela função `decidir_revisao()`; a prévia da tela é
 ///   só informativa.
@@ -24,9 +26,29 @@ class _RevisoesPendentesState extends State<RevisoesPendentes> {
 
   late Future<List<Map<String, dynamic>>> _futuro = _carregar();
 
+  /// Admin vê a fila em duas seções: "Para a coordenação" e "Demais".
+  bool _admin = false;
+
   Future<List<Map<String, dynamic>>> _carregar() async {
     final linhas = await _supabase.rpc('revisoes_pendentes');
+    _admin = await _ehAdmin();
     return [for (final l in (linhas as List? ?? const [])) Map<String, dynamic>.from(l as Map)];
+  }
+
+  Future<bool> _ehAdmin() async {
+    final usuario = _supabase.auth.currentUser;
+    if (usuario == null) return false;
+    try {
+      final perfil = await _supabase
+          .from('perfis')
+          .select('papel')
+          .eq('id', usuario.id)
+          .maybeSingle();
+      return perfil?['papel'] == 'admin';
+    } catch (erro, pilha) {
+      debugPrint('Erro ao carregar o papel: $erro\n$pilha');
+      return false;
+    }
   }
 
   Future<void> _recarregar() async {
@@ -76,16 +98,65 @@ class _RevisoesPendentesState extends State<RevisoesPendentes> {
                       _Aviso(texto: 'Nenhum conteúdo aguardando revisão.'),
                     ],
                   )
-                : ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(20),
-                    itemCount: lista.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) => _cartao(context, lista[i]),
-                  ),
+                : _admin
+                    ? _listaDoAdmin(context, lista)
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(20),
+                        itemCount: lista.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, i) => _cartao(context, lista[i]),
+                      ),
           );
         },
       ),
+    );
+  }
+
+  /// Admin: seções "Para a coordenação" (atrasadas e sem colega) e "Demais".
+  /// Seção vazia não aparece.
+  Widget _listaDoAdmin(BuildContext context, List<Map<String, dynamic>> lista) {
+    final coordenacao = [for (final i in lista) if (i['para_coordenacao'] == true) i];
+    final demais = [for (final i in lista) if (i['para_coordenacao'] != true) i];
+
+    Widget cabecalho(String texto, int quantos, String explicacao) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$texto ($quantos)', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                explicacao,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ],
+          ),
+        );
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (coordenacao.isNotEmpty) ...[
+          cabecalho('Para a coordenação', coordenacao.length,
+              'Atrasadas (mais de 7 dias) ou sem outro professor na disciplina para revisar.'),
+          for (final item in coordenacao) ...[
+            _cartao(context, item),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 14),
+        ],
+        if (demais.isNotEmpty) ...[
+          cabecalho('Demais', demais.length,
+              'Os professores da disciplina também podem revisar.'),
+          for (final item in demais) ...[
+            _cartao(context, item),
+            const SizedBox(height: 10),
+          ],
+        ],
+      ],
     );
   }
 
@@ -96,6 +167,8 @@ class _RevisoesPendentesState extends State<RevisoesPendentes> {
     );
     final dias = (item['dias_em_revisao'] as int?) ?? 0;
     final atrasada = item['atrasada'] == true;
+    final semColega = item['sem_colega'] == true;
+    final correcao = item['e_correcao'] == true;
 
     return GestureDetector(
       onTap: () => _abrir(item),
@@ -127,12 +200,32 @@ class _RevisoesPendentesState extends State<RevisoesPendentes> {
                     '${dias == 0 ? 'enviado hoje' : dias == 1 ? 'em revisão há 1 dia' : 'em revisão há $dias dias'}',
                     style: detalhe,
                   ),
-                  if (atrasada) ...[
+                  if (atrasada || semColega || correcao) ...[
                     const SizedBox(height: 6),
-                    Chip(
-                      avatar: Icon(Icons.schedule, size: 18, color: tema.colorScheme.error),
-                      label: const Text('Atrasada (mais de 7 dias)'),
-                      visualDensity: VisualDensity.compact,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (correcao)
+                          const Chip(
+                            avatar: Icon(Icons.edit_note, size: 18),
+                            label: Text('Correção'),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        if (atrasada)
+                          Chip(
+                            avatar: Icon(Icons.schedule, size: 18, color: tema.colorScheme.error),
+                            label: const Text('Atrasada (mais de 7 dias)'),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        if (semColega)
+                          Chip(
+                            avatar: Icon(Icons.person_off_outlined,
+                                size: 18, color: tema.colorScheme.error),
+                            label: const Text('Sem colega na disciplina'),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                      ],
                     ),
                   ],
                 ],
@@ -215,6 +308,7 @@ class _AvaliarConteudoState extends State<AvaliarConteudo> {
         .from('microconteudos')
         .select('id, titulo, status, objetivo, publico_alvo, pre_requisitos, '
             'tempo_estimado_min, referencias, nivel_bloom, dificuldade, '
+            'versao, substitui_id, '
             'topicos(codigo, titulo), '
             'questoes(id, enunciado, alternativas, ordem)')
         .eq('id', widget.idMicroconteudo)
@@ -229,6 +323,22 @@ class _AvaliarConteudoState extends State<AvaliarConteudo> {
     final gabarito = {for (final g in linhas) g['questao_id']: g['correta']};
     for (final q in (micro['questoes'] as List? ?? const [])) {
       (q as Map)['correta'] = gabarito[q['id']];
+    }
+
+    // Correção de um publicado (M4.3): o código da versão que ela substitui.
+    final substitui = micro['substitui_id'];
+    if (substitui != null) {
+      try {
+        final original = await _supabase
+            .from('microconteudos')
+            .select('codigo')
+            .eq('id', substitui)
+            .maybeSingle();
+        micro['codigo_original'] = original?['codigo'];
+      } catch (erro, pilha) {
+        // Sem o código, o aviso sai sem ele.
+        debugPrint('Erro ao carregar o código da versão publicada: $erro\n$pilha');
+      }
     }
     return micro;
   }
@@ -346,6 +456,10 @@ class _AvaliarConteudoState extends State<AvaliarConteudo> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
             children: [
+              if (micro['substitui_id'] != null) ...[
+                _avisoCorrecao(context, micro),
+                const SizedBox(height: 12),
+              ],
               _ficha(context, micro),
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -395,6 +509,51 @@ class _AvaliarConteudoState extends State<AvaliarConteudo> {
           ),
         );
       },
+    );
+  }
+
+  /// F3 (doc 16): o revisor sabe que está avaliando a correção de um publicado.
+  Widget _avisoCorrecao(BuildContext context, Map<String, dynamic> micro) {
+    final cores = Theme.of(context).colorScheme;
+    final codigo = micro['codigo_original'] as String?;
+    final versao = micro['versao'];
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cores.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.edit_note, color: cores.onSecondaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'É a correção de ${codigo ?? 'um conteúdo publicado'}'
+                  '${versao == null ? '' : ' (versão $versao)'}. '
+                  'Se for aprovada, substitui a versão publicada com o mesmo código; '
+                  'questões removidas saem da revisão dos alunos.',
+                  style: TextStyle(color: cores.onSecondaryContainer),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          Resumo(idMicroconteudo: micro['substitui_id'].toString()),
+                    ),
+                  ),
+                  child: const Text('Ver a versão publicada'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
