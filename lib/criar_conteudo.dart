@@ -3,6 +3,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/quill_midia.dart';
 import 'package:testeapp/criar_questao.dart';
+import 'package:testeapp/previa_conteudo.dart';
 import 'package:testeapp/tema.dart';
 
 /// Formulário guiado de criação de microconteúdo (CLAUDE.md 5.5).
@@ -20,6 +21,10 @@ import 'package:testeapp/tema.dart';
 /// - Se o rascunho é a CORREÇÃO de um publicado (`substitui_id`, migration 12),
 ///   a tela mostra uma faixa no topo e trava disciplina, unidade e tópico: o
 ///   código da versão publicada não pode mudar (o banco recusa a aprovação).
+/// - Prévia (etapa 47): no celular, o ícone do olho abre a vista do aluno em
+///   tela cheia; em tela larga (web, computador), a tela se divide: formulário
+///   à esquerda e a prévia num desenho de celular à direita, atualizada
+///   enquanto se digita. A prévia não salva nada (`previa_conteudo.dart`).
 class CriarConteudoScreen extends StatefulWidget {
   const CriarConteudoScreen({super.key, this.topicoId, this.idMicroconteudo});
 
@@ -91,6 +96,11 @@ const _niveisBloom = {
 };
 
 const _dificuldades = {'facil': 'Fácil', 'media': 'Média', 'dificil': 'Difícil'};
+
+/// A partir desta largura a tela se divide em formulário + prévia. O app
+/// inteiro tem no máximo 1000 px (`main.dart`), então cabem o formulário
+/// (cerca de 560 px) e o celular da prévia.
+const _larguraParaDividir = 900.0;
 
 class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
   final _supabase = Supabase.instance.client;
@@ -621,37 +631,97 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         final obrigatorios = opcoes.campos.where((c) => c.obrigatorio).toList();
         final feitos = obrigatorios.where((c) => _preenchido(c.campo)).length;
 
-        return Scaffold(
-          appBar: AppBar(title: Text(_titulo), elevation: 0),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 20),
-                if (_corrigindo) ...[
-                  _faixaCorrecao(),
-                  const SizedBox(height: 16),
-                ],
-                _seletores(opcoes),
+        final formulario = SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 20),
+              if (_corrigindo) ...[
+                _faixaCorrecao(),
                 const SizedBox(height: 16),
-                _indicador(feitos, obrigatorios.length),
-                const SizedBox(height: 8),
-                for (final campo in opcoes.campos) ..._secao(campo),
-                const SizedBox(height: 96), // espaço para o botão de salvar
               ],
-            ),
-          ),
-          floatingActionButton: FloatingActionButton(
-            tooltip: 'Salvar rascunho',
-            onPressed: _salvando ? null : _salvarRascunho,
-            child: _salvando
-                ? const SizedBox(
-                    width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.save),
+              _seletores(opcoes),
+              const SizedBox(height: 16),
+              _indicador(feitos, obrigatorios.length),
+              const SizedBox(height: 8),
+              for (final campo in opcoes.campos) ..._secao(campo),
+              const SizedBox(height: 96), // espaço para o botão de salvar
+            ],
           ),
         );
+
+        return LayoutBuilder(builder: (context, limites) {
+          final dividida = limites.maxWidth >= _larguraParaDividir;
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(_titulo),
+              elevation: 0,
+              actions: [
+                // Na tela dividida a prévia já está à vista.
+                if (!dividida)
+                  IconButton(
+                    tooltip: 'Prévia',
+                    icon: const Icon(Icons.visibility_outlined),
+                    onPressed: () => _abrirPrevia(opcoes),
+                  ),
+              ],
+            ),
+            body: dividida
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: formulario),
+                      const VerticalDivider(width: 1),
+                      Padding(
+                        // Embaixo, espaço para o botão de salvar não cobrir o celular.
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                        child: Center(child: CelularDaPrevia(dados: _dadosDaPrevia(opcoes))),
+                      ),
+                    ],
+                  )
+                : formulario,
+            floatingActionButton: FloatingActionButton(
+              tooltip: 'Salvar rascunho',
+              onPressed: _salvando ? null : _salvarRascunho,
+              child: _salvando
+                  ? const SizedBox(
+                      width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save),
+            ),
+          );
+        });
       },
+    );
+  }
+
+  /// Celular: abre a prévia em tela cheia com o formulário como está agora.
+  void _abrirPrevia(_Opcoes opcoes) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PreviaConteudo(dados: _dadosDaPrevia(opcoes))),
+    );
+  }
+
+  /// Junta o que está no formulário para a prévia (nada vai para o banco).
+  DadosDaPrevia _dadosDaPrevia(_Opcoes opcoes) {
+    final topico = _topicosDe(opcoes).where((t) => t['id'] == _topicoId);
+    final dados = _dadosDoMicroconteudo();
+    return DadosDaPrevia(
+      tituloTopico: topico.isEmpty ? null : topico.first['titulo'] as String?,
+      titulo: _tituloController.text,
+      codigo: _codigoOriginal, // nulo fora da correção: nasce na publicação
+      versao: _versao,
+      tempo: _tempo,
+      objetivo: _objetivoController.text,
+      conteudo: dados['conteudo_central'] as List<dynamic>?,
+      exemplo: dados['exemplo'] as List<dynamic>?,
+      referencias: _textos(_referencias),
+      questoes: List<Map<String, dynamic>>.from(_questoes),
+      publicoAlvo: _publicoController.text,
+      preRequisitos: _textos(_preRequisitos),
+      nivelBloom: _niveisBloom[_bloom],
+      dificuldade: _dificuldades[_dificuldade],
     );
   }
 
