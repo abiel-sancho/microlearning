@@ -17,6 +17,9 @@ import 'package:testeapp/tema.dart';
 /// - Com [idMicroconteudo], a mesma tela EDITA um rascunho já salvo (vinda de
 ///   "Meus conteúdos"). O banco só aceita a edição enquanto ele for rascunho
 ///   do próprio autor (policy `microconteudos_editar_rascunho`).
+/// - Se o rascunho é a CORREÇÃO de um publicado (`substitui_id`, migration 12),
+///   a tela mostra uma faixa no topo e trava disciplina, unidade e tópico: o
+///   código da versão publicada não pode mudar (o banco recusa a aprovação).
 class CriarConteudoScreen extends StatefulWidget {
   const CriarConteudoScreen({super.key, this.topicoId, this.idMicroconteudo});
 
@@ -138,6 +141,12 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
   /// Na edição: motivo para não abrir o formulário (não encontrado, não é
   /// mais rascunho). Nulo = pode editar.
   String? _avisoEdicao;
+
+  /// Correção de um publicado: id da versão original (nulo = conteúdo comum).
+  int? _substituiId;
+  int _versao = 1;
+  String? _codigoOriginal;
+  bool get _corrigindo => _substituiId != null;
 
   @override
   void initState() {
@@ -264,7 +273,7 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         .from('microconteudos')
         .select('topico_id, autor_id, status, titulo, objetivo, publico_alvo, '
             'pre_requisitos, conteudo_central, exemplo, tempo_estimado_min, '
-            'referencias, nivel_bloom, dificuldade, '
+            'referencias, nivel_bloom, dificuldade, substitui_id, versao, '
             'questoes(id, enunciado, alternativas, ordem)')
         .eq('id', widget.idMicroconteudo!)
         .maybeSingle();
@@ -279,6 +288,17 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
     }
 
     _topicoId = micro['topico_id'] as int?;
+    _substituiId = micro['substitui_id'] as int?;
+    _versao = (micro['versao'] as int?) ?? 1;
+    if (_substituiId != null) {
+      // O autor lê a própria versão publicada (RLS de microconteudos).
+      final original = await _supabase
+          .from('microconteudos')
+          .select('codigo')
+          .eq('id', _substituiId!)
+          .maybeSingle();
+      _codigoOriginal = original?['codigo'] as String?;
+    }
     _tituloController.text = (micro['titulo'] as String?) ?? '';
     _objetivoController.text = (micro['objetivo'] as String?) ?? '';
     _publicoController.text = (micro['publico_alvo'] as String?) ?? '';
@@ -609,6 +629,10 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 20),
+                if (_corrigindo) ...[
+                  _faixaCorrecao(),
+                  const SizedBox(height: 16),
+                ],
                 _seletores(opcoes),
                 const SizedBox(height: 16),
                 _indicador(feitos, obrigatorios.length),
@@ -631,7 +655,36 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
     );
   }
 
-  String get _titulo => _editando ? 'Editar Conteúdo' : 'Criar Conteúdo';
+  String get _titulo => _corrigindo
+      ? 'Corrigir Conteúdo'
+      : (_editando ? 'Editar Conteúdo' : 'Criar Conteúdo');
+
+  /// Aviso no topo quando o rascunho é a correção de um publicado.
+  Widget _faixaCorrecao() {
+    final cores = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cores.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: cores.onSecondaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Você está corrigindo ${_codigoOriginal ?? 'um conteúdo publicado'} '
+              '(versão $_versao). A versão atual continua publicada até a correção '
+              'ser aprovada. Questões removidas saem da revisão dos alunos.',
+              style: TextStyle(color: cores.onSecondaryContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _telaAviso(String texto) {
     return Scaffold(
@@ -655,20 +708,26 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         DropdownButton<int>(
           value: _disciplinaId,
           hint: const Text('Selecione uma disciplina'),
+          disabledHint: _escolhido(opcoes.disciplinas, _disciplinaId, (d) => d['nome'] as String),
           isExpanded: true,
           items: [
             for (final d in opcoes.disciplinas)
               DropdownMenuItem(value: d['id'] as int, child: Text(d['nome'] as String)),
           ],
-          onChanged: (valor) => setState(() {
-            _disciplinaId = valor;
-            _unidadeId = null;
-            _topicoId = null;
-          }),
+          // Na correção, o lugar não muda (o código depende do tópico).
+          onChanged: _corrigindo
+              ? null
+              : (valor) => setState(() {
+                    _disciplinaId = valor;
+                    _unidadeId = null;
+                    _topicoId = null;
+                  }),
         ),
         DropdownButton<int>(
           value: _unidadeId,
           hint: const Text('Selecione uma unidade'),
+          disabledHint: _escolhido(unidades, _unidadeId, (u) =>
+              'Unidade ${(u['numero'] as int).toString().padLeft(2, '0')} · ${u['nome']}'),
           isExpanded: true,
           items: [
             for (final u in unidades)
@@ -678,7 +737,7 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
                     overflow: TextOverflow.ellipsis),
               ),
           ],
-          onChanged: _disciplinaId == null
+          onChanged: _disciplinaId == null || _corrigindo
               ? null
               : (valor) => setState(() {
                     _unidadeId = valor;
@@ -688,6 +747,7 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         DropdownButton<int>(
           value: _topicoId,
           hint: const Text('Selecione um tópico'),
+          disabledHint: _escolhido(topicos, _topicoId, (t) => '${t['codigo']} · ${t['titulo']}'),
           isExpanded: true,
           items: [
             for (final t in topicos)
@@ -696,10 +756,22 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
                 child: Text('${t['codigo']} · ${t['titulo']}', overflow: TextOverflow.ellipsis),
               ),
           ],
-          onChanged: _unidadeId == null ? null : (valor) => setState(() => _topicoId = valor),
+          onChanged: _unidadeId == null || _corrigindo
+              ? null
+              : (valor) => setState(() => _topicoId = valor),
         ),
       ],
     );
+  }
+
+  /// Dropdown desativado mostra o `disabledHint`, não o valor: na correção,
+  /// repete aqui o item escolhido. Fora dela, nulo (cai no `hint`).
+  Widget? _escolhido(List<dynamic> itens, int? id, String Function(dynamic) texto) {
+    if (!_corrigindo || id == null) return null;
+    for (final item in itens) {
+      if (item['id'] == id) return Text(texto(item), overflow: TextOverflow.ellipsis);
+    }
+    return null;
   }
 
   Widget _indicador(int feitos, int total) {
