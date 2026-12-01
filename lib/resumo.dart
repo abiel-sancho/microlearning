@@ -12,6 +12,13 @@ import 'package:testeapp/tema.dart';
 /// houver) e referências. Quem pode abrir é decidido pelo RLS do banco
 /// (policy `microconteudos_leitura`): publicado para todos; rascunho só para o
 /// autor; em revisão para os professores da disciplina; admin vê tudo.
+///
+/// Migration 12 (M4.3):
+/// - Correção ainda não publicada (`substitui_id`): selo "Correção da versão N"
+///   e "Ver a versão publicada" (serve ao autor e ao revisor).
+/// - Só para o admin: autor no cabeçalho e menu com Arquivar
+///   (`arquivar_microconteudo`) e Transferir autoria (`transferir_autoria`).
+///   O banco também recusa essas funções para quem não é admin.
 class Resumo extends StatefulWidget {
   const Resumo({super.key, required this.idMicroconteudo});
 
@@ -32,6 +39,12 @@ class _ResumoState extends State<Resumo> {
 
   QuillController? _conteudoController;
   QuillController? _exemploController;
+
+  /// Quem está vendo é admin (`perfis.papel`)? Liga o menu de ações.
+  bool _admin = false;
+
+  /// Na correção: código da versão publicada que ela substitui.
+  String? _codigoOriginal;
 
   @override
   void initState() {
@@ -60,14 +73,28 @@ class _ResumoState extends State<Resumo> {
       final linha = await _supabase
           .from('microconteudos')
           .select('id, titulo, codigo, status, objetivo, tempo_estimado_min, '
-              'conteudo_central, exemplo, referencias, '
+              'conteudo_central, exemplo, referencias, versao, substitui_id, autor_id, '
+              'perfis(nome), '
               // Só o id das questões, para contar: com a migration 10 o app lê
               // `questoes` coluna a coluna, e o `questoes(count)` do PostgREST
               // pede a tabela inteira (erro 42501, permission denied).
-              'topicos(codigo, titulo), questoes(id)')
+              'topicos(codigo, titulo, unidades(disciplina_id)), questoes(id)')
           .eq('id', id)
           .maybeSingle();
 
+      // Correção: código da original (publicada, então qualquer um a lê).
+      String? codigoOriginal;
+      final substitui = linha?['substitui_id'];
+      if (substitui != null) {
+        final original = await _supabase
+            .from('microconteudos')
+            .select('codigo')
+            .eq('id', substitui)
+            .maybeSingle();
+        codigoOriginal = original?['codigo'] as String?;
+      }
+
+      final admin = await _ehAdmin();
       if (!mounted) return;
 
       // Troca os controladores antigos (caso de "puxar para atualizar").
@@ -78,6 +105,8 @@ class _ResumoState extends State<Resumo> {
 
       setState(() {
         _micro = linha;
+        _codigoOriginal = codigoOriginal;
+        _admin = admin;
         _erro = null;
         _carregando = false;
       });
@@ -88,6 +117,23 @@ class _ResumoState extends State<Resumo> {
         _erro = 'Não foi possível carregar o conteúdo. Verifique a conexão.';
         _carregando = false;
       });
+    }
+  }
+
+  /// Mesmo padrão de `topicos.dart`: papel em `perfis`. Na dúvida, false.
+  Future<bool> _ehAdmin() async {
+    final usuario = _supabase.auth.currentUser;
+    if (usuario == null) return false;
+    try {
+      final perfil = await _supabase
+          .from('perfis')
+          .select('papel')
+          .eq('id', usuario.id)
+          .maybeSingle();
+      return perfil?['papel'] == 'admin';
+    } catch (erro, pilha) {
+      debugPrint('Erro ao carregar o papel: $erro\n$pilha');
+      return false;
     }
   }
 
@@ -134,6 +180,30 @@ class _ResumoState extends State<Resumo> {
             onPressed: () => irParaDisciplinas(context),
             icon: const Icon(Icons.menu_book),
           ),
+          if (_admin && _micro != null && _micro!['status'] != 'arquivado')
+            PopupMenuButton<String>(
+              tooltip: 'Ações do admin',
+              onSelected: (acao) => acao == 'arquivar' ? _arquivar() : _transferir(),
+              itemBuilder: (_) => [
+                if (_micro!['status'] == 'publicado')
+                  const PopupMenuItem(
+                    value: 'arquivar',
+                    child: ListTile(
+                      leading: Icon(Icons.archive_outlined),
+                      title: Text('Arquivar'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'transferir',
+                  child: ListTile(
+                    leading: Icon(Icons.swap_horiz),
+                    title: Text('Transferir autoria'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       body: _corpo(context),
@@ -170,6 +240,146 @@ class _ResumoState extends State<Resumo> {
         content: Text('Não foi possível enviar o reporte. Verifique a conexão.'),
       ));
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ações do admin (funções da migration 12)
+  // ---------------------------------------------------------------------------
+
+  Future<void> _arquivar() async {
+    final micro = _micro;
+    if (micro == null) return;
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Arquivar conteúdo?'),
+        content: Text('"${micro['titulo']}" deixa de aparecer para os alunos, e as '
+            'questões dele na revisão dos alunos ficam suspensas. O app não desfaz isso.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(contexto, true),
+            child: Text('Arquivar',
+                style: TextStyle(color: Theme.of(contexto).colorScheme.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !mounted) return;
+
+    try {
+      await _supabase.rpc('arquivar_microconteudo', params: {'p_microconteudo': micro['id']});
+      _mensagem('Conteúdo arquivado.');
+      await _carregar();
+    } catch (erro, pilha) {
+      debugPrint('Erro ao arquivar: $erro\n$pilha');
+      _mensagem(_traduzirErro(erro, 'Não foi possível arquivar.'));
+    }
+  }
+
+  Future<void> _transferir() async {
+    final micro = _micro;
+    final disciplina = (micro?['topicos'] as Map?)?['unidades']?['disciplina_id'];
+    if (micro == null || disciplina == null) return;
+
+    List<Map<String, dynamic>> professores;
+    try {
+      // O admin lê todos os vínculos e perfis (policies da migration 2).
+      final linhas = await _supabase
+          .from('professor_disciplinas')
+          .select('professor_id, perfis(nome, papel, ativo)')
+          .eq('disciplina_id', disciplina);
+      professores = [
+        for (final l in linhas)
+          if (l['professor_id'] != micro['autor_id'] &&
+              l['perfis']?['papel'] == 'professor' &&
+              l['perfis']?['ativo'] == true)
+            {'id': l['professor_id'], 'nome': l['perfis']['nome']},
+      ]..sort((a, b) => (a['nome'] as String).compareTo(b['nome'] as String));
+    } catch (erro, pilha) {
+      debugPrint('Erro ao carregar os professores: $erro\n$pilha');
+      _mensagem('Não foi possível carregar os professores. Verifique a conexão.');
+      return;
+    }
+    if (!mounted) return;
+
+    final escolhido = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Transferir autoria para'),
+        content: professores.isEmpty
+            ? const Text('Não há outro professor ativo vinculado a esta disciplina.')
+            : SizedBox(
+                width: double.maxFinite,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final p in professores)
+                      ListTile(
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(p['nome'] as String),
+                        onTap: () => Navigator.pop(contexto, p),
+                      ),
+                  ],
+                ),
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto),
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
+    );
+    if (escolhido == null || !mounted) return;
+
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Confirmar transferência?'),
+        content: Text('"${micro['titulo']}" passa a ser de ${escolhido['nome']}. '
+            'Se houver uma correção aberta, ela vai junto.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(contexto, true),
+            child: const Text('Transferir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !mounted) return;
+
+    try {
+      await _supabase.rpc('transferir_autoria', params: {
+        'p_microconteudo': micro['id'],
+        'p_novo_autor': escolhido['id'],
+      });
+      _mensagem('Autoria transferida para ${escolhido['nome']}.');
+      await _carregar();
+    } catch (erro, pilha) {
+      debugPrint('Erro ao transferir autoria: $erro\n$pilha');
+      _mensagem(_traduzirErro(erro, 'Não foi possível transferir a autoria.'));
+    }
+  }
+
+  /// As funções do banco já falam português (raise exception).
+  String _traduzirErro(Object erro, String padrao) {
+    if (erro is PostgrestException && erro.code == 'P0001') return erro.message;
+    return '$padrao Verifique a conexão e tente de novo.';
+  }
+
+  void _mensagem(String texto) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(texto)));
   }
 
   Widget _corpo(BuildContext context) {
@@ -255,6 +465,13 @@ class _ResumoState extends State<Resumo> {
     final tempo = micro['tempo_estimado_min'];
     final objetivo = (micro['objetivo'] as String?)?.trim() ?? '';
     final selo = _rotuloStatus(micro['status'] as String?);
+    final versao = (micro['versao'] as int?) ?? 1;
+    final substitui = micro['substitui_id'] as int?;
+    // Correção ainda não publicada: aponta para a versão no ar.
+    final correcao = substitui != null &&
+        micro['status'] != 'publicado' &&
+        micro['status'] != 'arquivado';
+    final autor = (micro['perfis'] as Map?)?['nome'] as String?;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,10 +481,39 @@ class _ResumoState extends State<Resumo> {
         Text(
           [
             (micro['codigo'] as String?) ?? 'sem código',
+            if (versao > 1 && !correcao) 'versão $versao',
             if (tempo != null) '$tempo min',
           ].join(' · '),
           style: detalhe,
         ),
+        if (_admin && autor != null) ...[
+          const SizedBox(height: 2),
+          Text('Autor: $autor', style: detalhe),
+        ],
+        if (correcao) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Chip(
+                avatar: const Icon(Icons.edit_note, size: 18),
+                label: Text('Correção da versão ${versao - 1}'
+                    '${_codigoOriginal == null ? '' : ' ($_codigoOriginal)'}'),
+                visualDensity: VisualDensity.compact,
+              ),
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Resumo(idMicroconteudo: substitui.toString()),
+                  ),
+                ),
+                child: const Text('Ver a versão publicada'),
+              ),
+            ],
+          ),
+        ],
         if (selo != null) ...[
           const SizedBox(height: 8),
           Chip(
