@@ -15,6 +15,10 @@ import 'package:testeapp/tema.dart';
 ///   O app nunca muda o status direto na tabela (CLAUDE.md 5.6).
 /// - Rascunho devolvido pelo revisor mostra "Voltou com ajustes" e o comentário
 ///   (última linha de `revisoes_docentes`).
+/// - Publicado: "Corrigir" (função `corrigir_publicado`, migration 12) cria uma
+///   cópia em rascunho e abre o editor nela; se a correção já existe, a mesma
+///   função a devolve ("Continuar correção"). A cópia mantém o autor, então a
+///   original e a correção estão nesta mesma lista.
 class MeusResumos extends StatefulWidget {
   const MeusResumos({super.key});
 
@@ -32,7 +36,7 @@ class _MinhasState extends State<MeusResumos> {
     if (usuario == null) return [];
     final linhas = await _supabase
         .from('microconteudos')
-        .select('id, titulo, codigo, status, topicos(codigo, titulo), '
+        .select('id, titulo, codigo, status, versao, substitui_id, topicos(codigo, titulo), '
             'revisoes_docentes(decisao, comentario, criado_em)')
         .eq('autor_id', usuario.id)
         .neq('status', 'arquivado')
@@ -66,11 +70,14 @@ class _MinhasState extends State<MeusResumos> {
   }
 
   Future<void> _apagar(Map<String, dynamic> micro) async {
+    final correcao = micro['substitui_id'] != null;
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (contexto) => AlertDialog(
-        title: const Text('Excluir rascunho?'),
-        content: Text('"${micro['titulo']}" e suas questões serão apagados.'),
+        title: Text(correcao ? 'Desistir da correção?' : 'Excluir rascunho?'),
+        content: Text(correcao
+            ? 'A cópia em rascunho será apagada. A versão publicada continua como está.'
+            : '"${micro['titulo']}" e suas questões serão apagados.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(contexto, false),
@@ -95,11 +102,56 @@ class _MinhasState extends State<MeusResumos> {
       if (!mounted) return;
       _mensagem(apagados.isEmpty
           ? 'Não foi possível excluir: o conteúdo não é mais rascunho.'
-          : 'Rascunho excluído.');
+          : (correcao ? 'Correção descartada.' : 'Rascunho excluído.'));
       _recarregar();
     } catch (erro) {
       debugPrint('Erro ao excluir rascunho: $erro');
       _mensagem('Não foi possível excluir. Verifique sua internet e tente de novo.');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Correção de publicado (função da migration 12)
+  // ---------------------------------------------------------------------------
+
+  /// Correção aberta (rascunho ou em revisão) deste publicado, se houver.
+  Map<String, dynamic>? _correcaoDe(Map<String, dynamic> publicado, List<Map<String, dynamic>> lista) {
+    for (final m in lista) {
+      if (m['substitui_id'] == publicado['id']) return m;
+    }
+    return null;
+  }
+
+  Future<void> _corrigir(Map<String, dynamic> micro, {required bool jaExiste}) async {
+    if (!jaExiste) {
+      final confirmar = await _confirmar(
+        titulo: 'Corrigir conteúdo publicado?',
+        texto: 'Será criada uma cópia em rascunho de "${micro['titulo']}". '
+            'A versão publicada continua visível aos alunos até a correção ser aprovada '
+            'na revisão.',
+        acao: 'Corrigir',
+      );
+      if (confirmar != true || !mounted) return;
+    }
+
+    try {
+      // Devolve o id da cópia (nova ou a que já estava aberta).
+      final id = await _supabase.rpc(
+        'corrigir_publicado',
+        params: {'p_microconteudo': micro['id']},
+      );
+      if (!mounted) return;
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => CriarConteudoScreen(idMicroconteudo: id as int),
+        ),
+      );
+      // Recarrega mesmo sem salvar: a cópia já foi criada.
+      if (mounted) _recarregar();
+    } catch (erro) {
+      debugPrint('Erro ao abrir a correção: $erro');
+      _mensagem(_traduzirErro(erro, 'Não foi possível abrir a correção.'));
     }
   }
 
@@ -312,7 +364,7 @@ class _MinhasState extends State<MeusResumos> {
                     padding: const EdgeInsets.all(20),
                     itemCount: lista.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) => _cartao(context, lista[i]),
+                    itemBuilder: (context, i) => _cartao(context, lista[i], lista),
                   ),
           );
         },
@@ -321,7 +373,8 @@ class _MinhasState extends State<MeusResumos> {
   }
 
   /// Cartão no mesmo estilo de antes (AppTema.cartao), agora com tópico e status.
-  Widget _cartao(BuildContext context, Map<String, dynamic> micro) {
+  Widget _cartao(BuildContext context, Map<String, dynamic> micro,
+      List<Map<String, dynamic>> lista) {
     final tema = Theme.of(context);
     final detalhe = tema.textTheme.bodySmall?.copyWith(
       color: tema.colorScheme.onSurfaceVariant,
@@ -329,7 +382,15 @@ class _MinhasState extends State<MeusResumos> {
     final topico = micro['topicos'] as Map<String, dynamic>?;
     final rascunho = micro['status'] == 'rascunho';
     final emRevisao = micro['status'] == 'em_revisao';
+    final publicado = micro['status'] == 'publicado';
     final ajustes = _ajustesPendentes(micro);
+    // Correção aberta: o código da original (que está na mesma lista). Depois
+    // de aprovada, a nova versão é um publicado comum (a original foi arquivada).
+    final correcao = micro['substitui_id'] != null && !publicado;
+    final original = correcao
+        ? lista.where((m) => m['id'] == micro['substitui_id']).firstOrNull
+        : null;
+    final correcaoAberta = publicado ? _correcaoDe(micro, lista) : null;
 
     return GestureDetector(
       onTap: () => _abrir(micro),
@@ -356,10 +417,23 @@ class _MinhasState extends State<MeusResumos> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${(micro['codigo'] as String?) ?? 'sem código'} · '
-                    '${_rotuloStatus(micro['status'] as String?)}',
+                    correcao
+                        ? 'Correção de ${(original?['codigo'] as String?) ?? 'um publicado'} · '
+                            'versão ${micro['versao']} · '
+                            '${_rotuloStatus(micro['status'] as String?)}'
+                        : '${(micro['codigo'] as String?) ?? 'sem código'} · '
+                            '${_rotuloStatus(micro['status'] as String?)}',
                     style: detalhe,
                   ),
+                  if (correcaoAberta != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      correcaoAberta['status'] == 'em_revisao'
+                          ? 'Correção em revisão'
+                          : 'Correção em andamento',
+                      style: detalhe,
+                    ),
+                  ],
                   if (ajustes != null) ...[
                     const SizedBox(height: 6),
                     ActionChip(
@@ -385,7 +459,7 @@ class _MinhasState extends State<MeusResumos> {
                 onPressed: () => _editar(micro),
               ),
               IconButton(
-                tooltip: 'Excluir rascunho',
+                tooltip: correcao ? 'Desistir da correção' : 'Excluir rascunho',
                 icon: const Icon(Icons.delete),
                 onPressed: () => _apagar(micro),
               ),
@@ -395,6 +469,13 @@ class _MinhasState extends State<MeusResumos> {
                 tooltip: 'Retirar da revisão',
                 icon: const Icon(Icons.undo),
                 onPressed: () => _retirarDaRevisao(micro),
+              ),
+            // Correção já em revisão fica travada: nada a abrir aqui.
+            if (publicado && correcaoAberta?['status'] != 'em_revisao')
+              IconButton(
+                tooltip: correcaoAberta == null ? 'Corrigir' : 'Continuar correção',
+                icon: const Icon(Icons.edit_note),
+                onPressed: () => _corrigir(micro, jaExiste: correcaoAberta != null),
               ),
           ],
         ),

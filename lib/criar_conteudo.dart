@@ -3,6 +3,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/quill_midia.dart';
 import 'package:testeapp/criar_questao.dart';
+import 'package:testeapp/previa_conteudo.dart';
 import 'package:testeapp/tema.dart';
 
 /// Formulário guiado de criação de microconteúdo (CLAUDE.md 5.5).
@@ -17,6 +18,13 @@ import 'package:testeapp/tema.dart';
 /// - Com [idMicroconteudo], a mesma tela EDITA um rascunho já salvo (vinda de
 ///   "Meus conteúdos"). O banco só aceita a edição enquanto ele for rascunho
 ///   do próprio autor (policy `microconteudos_editar_rascunho`).
+/// - Se o rascunho é a CORREÇÃO de um publicado (`substitui_id`, migration 12),
+///   a tela mostra uma faixa no topo e trava disciplina, unidade e tópico: o
+///   código da versão publicada não pode mudar (o banco recusa a aprovação).
+/// - Prévia (etapa 47): no celular, o ícone do olho abre a vista do aluno em
+///   tela cheia; em tela larga (web, computador), a tela se divide: formulário
+///   à esquerda e a prévia num desenho de celular à direita, atualizada
+///   enquanto se digita. A prévia não salva nada (`previa_conteudo.dart`).
 class CriarConteudoScreen extends StatefulWidget {
   const CriarConteudoScreen({super.key, this.topicoId, this.idMicroconteudo});
 
@@ -89,6 +97,11 @@ const _niveisBloom = {
 
 const _dificuldades = {'facil': 'Fácil', 'media': 'Média', 'dificil': 'Difícil'};
 
+/// A partir desta largura a tela se divide em formulário + prévia. O app
+/// inteiro tem no máximo 1000 px (`main.dart`), então cabem o formulário
+/// (cerca de 560 px) e o celular da prévia.
+const _larguraParaDividir = 900.0;
+
 class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
   final _supabase = Supabase.instance.client;
 
@@ -138,6 +151,12 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
   /// Na edição: motivo para não abrir o formulário (não encontrado, não é
   /// mais rascunho). Nulo = pode editar.
   String? _avisoEdicao;
+
+  /// Correção de um publicado: id da versão original (nulo = conteúdo comum).
+  int? _substituiId;
+  int _versao = 1;
+  String? _codigoOriginal;
+  bool get _corrigindo => _substituiId != null;
 
   @override
   void initState() {
@@ -264,7 +283,7 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         .from('microconteudos')
         .select('topico_id, autor_id, status, titulo, objetivo, publico_alvo, '
             'pre_requisitos, conteudo_central, exemplo, tempo_estimado_min, '
-            'referencias, nivel_bloom, dificuldade, '
+            'referencias, nivel_bloom, dificuldade, substitui_id, versao, '
             'questoes(id, enunciado, alternativas, ordem)')
         .eq('id', widget.idMicroconteudo!)
         .maybeSingle();
@@ -279,6 +298,17 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
     }
 
     _topicoId = micro['topico_id'] as int?;
+    _substituiId = micro['substitui_id'] as int?;
+    _versao = (micro['versao'] as int?) ?? 1;
+    if (_substituiId != null) {
+      // O autor lê a própria versão publicada (RLS de microconteudos).
+      final original = await _supabase
+          .from('microconteudos')
+          .select('codigo')
+          .eq('id', _substituiId!)
+          .maybeSingle();
+      _codigoOriginal = original?['codigo'] as String?;
+    }
     _tituloController.text = (micro['titulo'] as String?) ?? '';
     _objetivoController.text = (micro['objetivo'] as String?) ?? '';
     _publicoController.text = (micro['publico_alvo'] as String?) ?? '';
@@ -601,37 +631,130 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         final obrigatorios = opcoes.campos.where((c) => c.obrigatorio).toList();
         final feitos = obrigatorios.where((c) => _preenchido(c.campo)).length;
 
-        return Scaffold(
-          appBar: AppBar(title: Text(_titulo), elevation: 0),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 20),
-                _seletores(opcoes),
+        final formulario = SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 20),
+              if (_corrigindo) ...[
+                _faixaCorrecao(),
                 const SizedBox(height: 16),
-                _indicador(feitos, obrigatorios.length),
-                const SizedBox(height: 8),
-                for (final campo in opcoes.campos) ..._secao(campo),
-                const SizedBox(height: 96), // espaço para o botão de salvar
               ],
-            ),
-          ),
-          floatingActionButton: FloatingActionButton(
-            tooltip: 'Salvar rascunho',
-            onPressed: _salvando ? null : _salvarRascunho,
-            child: _salvando
-                ? const SizedBox(
-                    width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.save),
+              _seletores(opcoes),
+              const SizedBox(height: 16),
+              _indicador(feitos, obrigatorios.length),
+              const SizedBox(height: 8),
+              for (final campo in opcoes.campos) ..._secao(campo),
+              const SizedBox(height: 96), // espaço para o botão de salvar
+            ],
           ),
         );
+
+        return LayoutBuilder(builder: (context, limites) {
+          final dividida = limites.maxWidth >= _larguraParaDividir;
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(_titulo),
+              elevation: 0,
+              actions: [
+                // Na tela dividida a prévia já está à vista.
+                if (!dividida)
+                  IconButton(
+                    tooltip: 'Prévia',
+                    icon: const Icon(Icons.visibility_outlined),
+                    onPressed: () => _abrirPrevia(opcoes),
+                  ),
+              ],
+            ),
+            body: dividida
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: formulario),
+                      const VerticalDivider(width: 1),
+                      Padding(
+                        // Embaixo, espaço para o botão de salvar não cobrir o celular.
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                        child: Center(child: CelularDaPrevia(dados: _dadosDaPrevia(opcoes))),
+                      ),
+                    ],
+                  )
+                : formulario,
+            floatingActionButton: FloatingActionButton(
+              tooltip: 'Salvar rascunho',
+              onPressed: _salvando ? null : _salvarRascunho,
+              child: _salvando
+                  ? const SizedBox(
+                      width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save),
+            ),
+          );
+        });
       },
     );
   }
 
-  String get _titulo => _editando ? 'Editar Conteúdo' : 'Criar Conteúdo';
+  /// Celular: abre a prévia em tela cheia com o formulário como está agora.
+  void _abrirPrevia(_Opcoes opcoes) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PreviaConteudo(dados: _dadosDaPrevia(opcoes))),
+    );
+  }
+
+  /// Junta o que está no formulário para a prévia (nada vai para o banco).
+  DadosDaPrevia _dadosDaPrevia(_Opcoes opcoes) {
+    final topico = _topicosDe(opcoes).where((t) => t['id'] == _topicoId);
+    final dados = _dadosDoMicroconteudo();
+    return DadosDaPrevia(
+      tituloTopico: topico.isEmpty ? null : topico.first['titulo'] as String?,
+      titulo: _tituloController.text,
+      codigo: _codigoOriginal, // nulo fora da correção: nasce na publicação
+      versao: _versao,
+      tempo: _tempo,
+      objetivo: _objetivoController.text,
+      conteudo: dados['conteudo_central'] as List<dynamic>?,
+      exemplo: dados['exemplo'] as List<dynamic>?,
+      referencias: _textos(_referencias),
+      questoes: List<Map<String, dynamic>>.from(_questoes),
+      publicoAlvo: _publicoController.text,
+      preRequisitos: _textos(_preRequisitos),
+      nivelBloom: _niveisBloom[_bloom],
+      dificuldade: _dificuldades[_dificuldade],
+    );
+  }
+
+  String get _titulo => _corrigindo
+      ? 'Corrigir Conteúdo'
+      : (_editando ? 'Editar Conteúdo' : 'Criar Conteúdo');
+
+  /// Aviso no topo quando o rascunho é a correção de um publicado.
+  Widget _faixaCorrecao() {
+    final cores = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cores.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: cores.onSecondaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Você está corrigindo ${_codigoOriginal ?? 'um conteúdo publicado'} '
+              '(versão $_versao). A versão atual continua publicada até a correção '
+              'ser aprovada. Questões removidas saem da revisão dos alunos.',
+              style: TextStyle(color: cores.onSecondaryContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _telaAviso(String texto) {
     return Scaffold(
@@ -655,20 +778,26 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         DropdownButton<int>(
           value: _disciplinaId,
           hint: const Text('Selecione uma disciplina'),
+          disabledHint: _escolhido(opcoes.disciplinas, _disciplinaId, (d) => d['nome'] as String),
           isExpanded: true,
           items: [
             for (final d in opcoes.disciplinas)
               DropdownMenuItem(value: d['id'] as int, child: Text(d['nome'] as String)),
           ],
-          onChanged: (valor) => setState(() {
-            _disciplinaId = valor;
-            _unidadeId = null;
-            _topicoId = null;
-          }),
+          // Na correção, o lugar não muda (o código depende do tópico).
+          onChanged: _corrigindo
+              ? null
+              : (valor) => setState(() {
+                    _disciplinaId = valor;
+                    _unidadeId = null;
+                    _topicoId = null;
+                  }),
         ),
         DropdownButton<int>(
           value: _unidadeId,
           hint: const Text('Selecione uma unidade'),
+          disabledHint: _escolhido(unidades, _unidadeId, (u) =>
+              'Unidade ${(u['numero'] as int).toString().padLeft(2, '0')} · ${u['nome']}'),
           isExpanded: true,
           items: [
             for (final u in unidades)
@@ -678,7 +807,7 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
                     overflow: TextOverflow.ellipsis),
               ),
           ],
-          onChanged: _disciplinaId == null
+          onChanged: _disciplinaId == null || _corrigindo
               ? null
               : (valor) => setState(() {
                     _unidadeId = valor;
@@ -688,6 +817,7 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
         DropdownButton<int>(
           value: _topicoId,
           hint: const Text('Selecione um tópico'),
+          disabledHint: _escolhido(topicos, _topicoId, (t) => '${t['codigo']} · ${t['titulo']}'),
           isExpanded: true,
           items: [
             for (final t in topicos)
@@ -696,10 +826,22 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
                 child: Text('${t['codigo']} · ${t['titulo']}', overflow: TextOverflow.ellipsis),
               ),
           ],
-          onChanged: _unidadeId == null ? null : (valor) => setState(() => _topicoId = valor),
+          onChanged: _unidadeId == null || _corrigindo
+              ? null
+              : (valor) => setState(() => _topicoId = valor),
         ),
       ],
     );
+  }
+
+  /// Dropdown desativado mostra o `disabledHint`, não o valor: na correção,
+  /// repete aqui o item escolhido. Fora dela, nulo (cai no `hint`).
+  Widget? _escolhido(List<dynamic> itens, int? id, String Function(dynamic) texto) {
+    if (!_corrigindo || id == null) return null;
+    for (final item in itens) {
+      if (item['id'] == id) return Text(texto(item), overflow: TextOverflow.ellipsis);
+    }
+    return null;
   }
 
   Widget _indicador(int feitos, int total) {
