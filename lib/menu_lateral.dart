@@ -10,6 +10,14 @@ import 'package:testeapp/questoes_aluno.dart';
 import 'package:testeapp/revisoes_pendentes.dart';
 import 'package:testeapp/sobre.dart';
 
+/// Nome e papel da última leitura de `perfis` (etapa 51). O menu é montado de
+/// novo a cada vez que abre; com isto ele já abre com o papel certo e as opções
+/// de professor, e confere o banco em segundo plano. Ligado ao id do usuário:
+/// outra conta neste aparelho não aproveita o que é de outra.
+String? _cacheUsuarioId;
+String? _cacheNome;
+String? _cachePapel;
+
 /// Menu lateral (endDrawer) do app, o mesmo em Disciplinas e em Tópicos
 /// (etapa 33). Antes ficava escrito dentro de `disciplinas.dart`.
 ///
@@ -36,12 +44,22 @@ class _MenuLateralState extends State<MenuLateral> {
   String? _nomePerfil;
   String? _papel;
 
+  /// Falso até saber o papel (da memória ou do banco): enquanto isso, o menu
+  /// não escreve papel nenhum, em vez de mostrar "Aluno" por um instante.
+  bool _papelConhecido = false;
+
   @override
   void initState() {
     super.initState();
     // O menu é montado de novo a cada vez que abre: a foto sempre vem atual.
     final url = _supabase.auth.currentUser?.userMetadata?['avatar_url'];
     if (url is String && url.isNotEmpty) _avatarUrl = url;
+    final usuario = _supabase.auth.currentUser;
+    if (usuario != null && usuario.id == _cacheUsuarioId) {
+      _nomePerfil = _cacheNome;
+      _papel = _cachePapel;
+      _papelConhecido = true;
+    }
     _carregarPerfil();
   }
 
@@ -60,13 +78,19 @@ class _MenuLateralState extends State<MenuLateral> {
           .eq('id', usuario.id)
           .maybeSingle();
       if (!mounted) return;
+      _cacheUsuarioId = usuario.id;
+      _cacheNome = perfil?['nome'] as String?;
+      _cachePapel = perfil?['papel'] as String?;
       setState(() {
-        _nomePerfil = perfil?['nome'] as String?;
-        _papel = perfil?['papel'] as String?;
+        _nomePerfil = _cacheNome;
+        _papel = _cachePapel;
+        _papelConhecido = true;
       });
     } catch (erro, pilha) {
-      // Sem o perfil, o menu continua: nome do cadastro e papel "Aluno".
+      // Sem o perfil: fica o que estava na memória; se não havia nada, nome do
+      // cadastro e papel "Aluno", como antes.
       debugPrint('Erro ao carregar o perfil (menu): $erro\n$pilha');
+      if (mounted) setState(() => _papelConhecido = true);
     }
   }
 
@@ -237,7 +261,7 @@ class _MenuLateralState extends State<MenuLateral> {
                         ),
                       ),
                       Text(
-                        _rotuloPapel,
+                        _papelConhecido ? _rotuloPapel : '',
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w500,

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 /// Visual do app (Material 3): violeta vivo (esquema de referência do
 /// Material 3, etapa 39). Antes: roxo e azul suaves, puxados para o cinza.
 ///
 /// Cores e estilos ficam todos aqui para as telas seguirem o mesmo padrão e o
 /// visual poder ser ajustado em um só lugar. As telas só precisam de
-/// [AppTema.cartao], [AppTema.markdown] e das cores de acerto/erro; o resto
+/// [AppTema.cartao] e das cores de acerto/erro; o resto
 /// vem do [ThemeData] aplicado no MaterialApp.
 class AppTema {
   AppTema._();
@@ -234,34 +233,6 @@ class AppTema {
               ),
             ]
           : null,
-    );
-  }
-
-  /// Estilo do texto em Markdown
-  static MarkdownStyleSheet markdown(BuildContext context) {
-    final tema = Theme.of(context);
-    final cores = tema.colorScheme;
-    return MarkdownStyleSheet.fromTheme(tema).copyWith(
-      h1: tema.textTheme.headlineSmall?.copyWith(
-        color: cores.primary,
-        fontWeight: FontWeight.w600,
-      ),
-      h2: tema.textTheme.titleLarge?.copyWith(
-        color: cores.primary,
-        fontWeight: FontWeight.w600,
-      ),
-      h3: tema.textTheme.titleMedium?.copyWith(
-        color: cores.secondary,
-        fontWeight: FontWeight.w600,
-      ),
-      blockquoteDecoration: BoxDecoration(
-        color: cores.primaryContainer.withValues(alpha: 0.5),
-        border: Border(left: BorderSide(color: cores.primary, width: 4)),
-      ),
-      codeblockDecoration: BoxDecoration(
-        color: cores.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
-      ),
     );
   }
 }

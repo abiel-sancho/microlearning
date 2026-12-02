@@ -37,6 +37,10 @@ class _InicioScreenState extends State<InicioScreen> {
   // Não confundir com as revisões espaçadas (SM-2) acima.
   int? _aguardandoRevisao;
   int _atrasadas = 0;
+  // Admin: atrasadas ou sem colega na disciplina (migration 13, M4.1).
+  int _paraCoordenacao = 0;
+  // Enquanto a contagem da fila recarrega (etapa 51): marca "atualizando…".
+  bool _atualizandoFila = false;
 
   // Reportes de erro abertos (professor: dos próprios conteúdos; admin: todos).
   int? _reportesAbertos;
@@ -125,9 +129,15 @@ class _InicioScreenState extends State<InicioScreen> {
             .maybeSingle();
         if (!mounted) return;
         if (micro == null) {
+          // O aluno não enxerga arquivados (RLS): a função da migration 12
+          // diz só se o código existiu (CLAUDE.md 5.9).
+          final indisponivel = await _codigoArquivado(codigo);
+          if (!mounted) return;
           mensageiro.showSnackBar(SnackBar(
-            content: Text('Nenhum conteúdo disponível com o código $codigo. '
-                'Confira com seu professor.'),
+            content: Text(indisponivel
+                ? 'Conteúdo indisponível: o conteúdo $codigo foi retirado pela coordenação.'
+                : 'Nenhum conteúdo disponível com o código $codigo. '
+                    'Confira com seu professor.'),
           ));
           return;
         }
@@ -148,6 +158,21 @@ class _InicioScreenState extends State<InicioScreen> {
       ));
     } finally {
       if (mounted) setState(() => _buscando = false);
+    }
+  }
+
+  /// true se o código só existe em conteúdo arquivado (`situacao_do_codigo`).
+  /// Erro na consulta: false (cai na mensagem de "nenhum conteúdo").
+  Future<bool> _codigoArquivado(String codigo) async {
+    try {
+      final situacao = await _supabase.rpc(
+        'situacao_do_codigo',
+        params: {'p_codigo': codigo},
+      );
+      return situacao == 'indisponivel';
+    } catch (erro, pilha) {
+      debugPrint('Erro ao consultar a situação do código: $erro\n$pilha');
+      return false;
     }
   }
 
@@ -263,28 +288,33 @@ class _InicioScreenState extends State<InicioScreen> {
         ),
       ),
     );
-    // Igual ao "Ir para Disciplinas": pode ter estudado ou revisado.
+    // Igual ao "Ir para Disciplinas": pode ter estudado ou revisado. O perfil
+    // é relido porque o nome pode ter mudado em Configurações (etapa 51); ele
+    // recarrega também a fila, os reportes e as minhas disciplinas.
     if (mounted) {
       _carregarRevisoesHoje();
-      _carregarFilaRevisao();
-      _carregarReportes();
-      _carregarMinhasDisciplinas();
+      _carregarPerfil();
     }
   }
 
   /// Conta a fila de revisão por pares (função `revisoes_pendentes()`).
   Future<void> _carregarFilaRevisao() async {
     if (!_revisaConteudo) return;
+    setState(() => _atualizandoFila = true);
     try {
       final linhas = await _supabase.rpc('revisoes_pendentes') as List? ?? const [];
       if (!mounted) return;
       setState(() {
+        _atualizandoFila = false;
         _aguardandoRevisao = linhas.length;
         _atrasadas = linhas.where((l) => (l as Map)['atrasada'] == true).length;
+        _paraCoordenacao =
+            linhas.where((l) => (l as Map)['para_coordenacao'] == true).length;
       });
     } catch (erro, pilha) {
       // Sem a contagem, o cartão aparece sem o número.
       debugPrint('Erro ao contar a fila de revisão: $erro\n$pilha');
+      if (mounted) setState(() => _atualizandoFila = false);
     }
   }
 
@@ -360,11 +390,11 @@ class _InicioScreenState extends State<InicioScreen> {
 
     // Ao voltar, o aluno pode ter respondido questões: atualiza as revisões.
     // O professor pode ter revisado pelo menu: atualiza a contagem.
+    // O perfil é relido porque o nome pode ter mudado em Configurações (etapa
+    // 51); ele recarrega também a fila, os reportes e as minhas disciplinas.
     if (mounted) {
       _carregarRevisoesHoje();
-      _carregarFilaRevisao();
-      _carregarReportes();
-      _carregarMinhasDisciplinas();
+      _carregarPerfil();
     }
   }
 
@@ -670,11 +700,34 @@ class _InicioScreenState extends State<InicioScreen> {
                 Icon(Icons.rate_review_outlined, color: tema.colorScheme.primary),
                 const SizedBox(width: 8),
                 Text('Revisão por pares', style: tema.textTheme.titleMedium),
+                const Spacer(),
+                // Mostra que a contagem está sendo recarregada (etapa 51).
+                if (_atualizandoFila) ...[
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'atualizando…',
+                    style: tema.textTheme.labelSmall?.copyWith(
+                      color: tema.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 8),
             Text(texto),
-            if (_atrasadas > 0)
+            // Admin: o que é da coordenação (atrasadas ou sem colega).
+            // Professor: as atrasadas, como antes.
+            if (_papel == 'admin' && _paraCoordenacao > 0)
+              Text(
+                '$_paraCoordenacao para a coordenação',
+                style: TextStyle(color: tema.colorScheme.error),
+              )
+            else if (_papel != 'admin' && _atrasadas > 0)
               Text(
                 _atrasadas == 1 ? '1 atrasada (mais de 7 dias)' : '$_atrasadas atrasadas (mais de 7 dias)',
                 style: TextStyle(color: tema.colorScheme.error),
