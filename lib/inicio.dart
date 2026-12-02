@@ -39,6 +39,8 @@ class _InicioScreenState extends State<InicioScreen> {
   int _atrasadas = 0;
   // Admin: atrasadas ou sem colega na disciplina (migration 13, M4.1).
   int _paraCoordenacao = 0;
+  // Enquanto a contagem da fila recarrega (etapa 51): marca "atualizando…".
+  bool _atualizandoFila = false;
 
   // Reportes de erro abertos (professor: dos próprios conteúdos; admin: todos).
   int? _reportesAbertos;
@@ -286,22 +288,24 @@ class _InicioScreenState extends State<InicioScreen> {
         ),
       ),
     );
-    // Igual ao "Ir para Disciplinas": pode ter estudado ou revisado.
+    // Igual ao "Ir para Disciplinas": pode ter estudado ou revisado. O perfil
+    // é relido porque o nome pode ter mudado em Configurações (etapa 51); ele
+    // recarrega também a fila, os reportes e as minhas disciplinas.
     if (mounted) {
       _carregarRevisoesHoje();
-      _carregarFilaRevisao();
-      _carregarReportes();
-      _carregarMinhasDisciplinas();
+      _carregarPerfil();
     }
   }
 
   /// Conta a fila de revisão por pares (função `revisoes_pendentes()`).
   Future<void> _carregarFilaRevisao() async {
     if (!_revisaConteudo) return;
+    setState(() => _atualizandoFila = true);
     try {
       final linhas = await _supabase.rpc('revisoes_pendentes') as List? ?? const [];
       if (!mounted) return;
       setState(() {
+        _atualizandoFila = false;
         _aguardandoRevisao = linhas.length;
         _atrasadas = linhas.where((l) => (l as Map)['atrasada'] == true).length;
         _paraCoordenacao =
@@ -310,6 +314,7 @@ class _InicioScreenState extends State<InicioScreen> {
     } catch (erro, pilha) {
       // Sem a contagem, o cartão aparece sem o número.
       debugPrint('Erro ao contar a fila de revisão: $erro\n$pilha');
+      if (mounted) setState(() => _atualizandoFila = false);
     }
   }
 
@@ -385,11 +390,11 @@ class _InicioScreenState extends State<InicioScreen> {
 
     // Ao voltar, o aluno pode ter respondido questões: atualiza as revisões.
     // O professor pode ter revisado pelo menu: atualiza a contagem.
+    // O perfil é relido porque o nome pode ter mudado em Configurações (etapa
+    // 51); ele recarrega também a fila, os reportes e as minhas disciplinas.
     if (mounted) {
       _carregarRevisoesHoje();
-      _carregarFilaRevisao();
-      _carregarReportes();
-      _carregarMinhasDisciplinas();
+      _carregarPerfil();
     }
   }
 
@@ -695,6 +700,22 @@ class _InicioScreenState extends State<InicioScreen> {
                 Icon(Icons.rate_review_outlined, color: tema.colorScheme.primary),
                 const SizedBox(width: 8),
                 Text('Revisão por pares', style: tema.textTheme.titleMedium),
+                const Spacer(),
+                // Mostra que a contagem está sendo recarregada (etapa 51).
+                if (_atualizandoFila) ...[
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'atualizando…',
+                    style: tema.textTheme.labelSmall?.copyWith(
+                      color: tema.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 8),
