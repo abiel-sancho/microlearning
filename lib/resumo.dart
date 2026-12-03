@@ -642,17 +642,21 @@ class _DialogoReporteState extends State<_DialogoReporte> {
     final valido = _texto.text.trim().isNotEmpty;
     return AlertDialog(
       title: const Text('Reportar erro'),
-      content: TextField(
-        controller: _texto,
-        autofocus: true,
-        maxLength: 1000,
-        minLines: 3,
-        maxLines: 6,
-        onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(
-          labelText: 'O que está errado?',
-          hintText: 'Ex.: a data da Lei Áurea no 2º parágrafo está errada.',
-          border: OutlineInputBorder(),
+      content: SizedBox(
+        width: 500,
+        height: 100,
+        child: TextField(
+          controller: _texto,
+          autofocus: true,
+          maxLength: 1000,
+          minLines: 6,
+          maxLines: null,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'O que está errado?',
+            hintText: 'Ex.: a data da Lei Áurea no 2º parágrafo está errada.',
+            border: OutlineInputBorder(),
+          ),
         ),
       ),
       actions: [
