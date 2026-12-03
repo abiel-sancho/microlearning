@@ -1180,34 +1180,67 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
     exemplo.dispose();
   }
 
-  /// Popup com informações sobre a taxonomia de Bloom (conteúdo a preencher).
+  /// Explica a taxonomia de Bloom. A janela cresce com o texto e rola se não
+  /// couber na tela. Os níveis vêm de [_niveisBloom], como no campo.
   void _abrirInfoBloom() {
+    final niveis = _niveisBloom.values.toList();
     showDialog<void>(
       context: context,
-      builder: (contexto) => AlertDialog(
-        title: const Text('Taxonomia de Bloom'),
-        content: const SingleChildScrollView(
-          child: SizedBox(
-            height: 180,
-            width: 380,
-            child: Text(
-              "A Taxonomia de Bloom é uma estrutura hierárquica criada em 1956 pelo "
-              "psicólogo educacional Benjamin Bloom e sua equipe para classificar e "
-              "planejar objetivos de aprendizagem. Ela organiza o desenvolvimento do"
-              " aluno em níveis crescentes de complexidade.\n"
-              "Esses níveis são representados por verbos que definem o que o aluno"
-              " deve ter capacidade de fazer, utilizando os conhecimentos adquiridos.\n"
-              "Em ordem crescente, são: lembrar, entender, aplicar, analisar, avaliar, e criar. "
+      builder: (contexto) {
+        final cores = Theme.of(contexto).colorScheme;
+        return AlertDialog(
+          title: const Text('Taxonomia de Bloom'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'A Taxonomia de Bloom é uma estrutura hierárquica criada em 1956 pelo '
+                    'psicólogo educacional Benjamin Bloom e sua equipe para classificar e '
+                    'planejar objetivos de aprendizagem. Ela organiza o desenvolvimento do '
+                    'aluno em níveis crescentes de complexidade.',
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Esses níveis são representados por verbos que definem o que o aluno '
+                    'deve ter capacidade de fazer, utilizando os conhecimentos adquiridos.',
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Em ordem crescente, são:'),
+                  for (final (i, nivel) in niveis.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            child: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                color: cores.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Expanded(child: Text(nivel)),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-          )
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(contexto),
-            child: const Text('Fechar'),
+            ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(contexto),
+              child: const Text('Fechar'),
+            ),
+          ],
+        );
+      },
     );
   }
 
