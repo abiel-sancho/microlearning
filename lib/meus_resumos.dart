@@ -455,16 +455,19 @@ class _MinhasState extends State<MeusResumos> {
               IconButton(
                 tooltip: 'Enviar para revisão',
                 icon: const Icon(Icons.send_outlined),
+                color: tema.colorScheme.primary,
                 onPressed: () => _enviarParaRevisao(micro),
               ),
               IconButton(
                 tooltip: 'Editar rascunho',
                 icon: const Icon(Icons.edit_outlined),
+                color: tema.colorScheme.primary,
                 onPressed: () => _editar(micro),
               ),
               IconButton(
                 tooltip: correcao ? 'Desistir da correção' : 'Excluir rascunho',
-                icon: const Icon(Icons.delete),
+                icon: const Icon(Icons.delete_outline),
+                color: tema.colorScheme.error,
                 onPressed: () => _apagar(micro),
               ),
             ],
@@ -472,6 +475,7 @@ class _MinhasState extends State<MeusResumos> {
               IconButton(
                 tooltip: 'Retirar da revisão',
                 icon: const Icon(Icons.undo),
+                color: tema.colorScheme.primary,
                 onPressed: () => _retirarDaRevisao(micro),
               ),
             // Correção já em revisão fica travada: nada a abrir aqui.
@@ -479,6 +483,7 @@ class _MinhasState extends State<MeusResumos> {
               IconButton(
                 tooltip: correcaoAberta == null ? 'Corrigir' : 'Continuar correção',
                 icon: const Icon(Icons.edit_note),
+                color: tema.colorScheme.primary,
                 onPressed: () => _corrigir(micro, jaExiste: correcaoAberta != null),
               ),
           ],
