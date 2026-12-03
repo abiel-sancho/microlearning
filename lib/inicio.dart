@@ -371,6 +371,19 @@ class _InicioScreenState extends State<InicioScreen> {
         _ => null,
       };
 
+  IconData get _iconePapel => switch (_papel) {
+        'professor' => Icons.school,
+        'admin' => Icons.shield,
+        _ => Icons.backpack,
+      };
+
+  /// Foto do usuário (metadados do Auth). Lida na hora: pode ter mudado em
+  /// Configurações ou no menu lateral.
+  String? get _urlFoto {
+    final url = _supabase.auth.currentUser?.userMetadata?['avatar_url'];
+    return url is String && url.isNotEmpty ? url : null;
+  }
+
   Future<void> _irParaDisciplinas() async {
     if (_usuario == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -416,8 +429,6 @@ class _InicioScreenState extends State<InicioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final rotuloPapel = _rotuloPapel;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Início'),
@@ -432,19 +443,7 @@ class _InicioScreenState extends State<InicioScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            _nome.isEmpty ? 'Bem-vindo(a)' : 'Bem-vindo(a), $_nome',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-          if (rotuloPapel != null) ...[
-            const SizedBox(height: 8),
-            Center(child: Chip(label: Text(rotuloPapel))),
-          ],
+          _topo(context),
           const SizedBox(height: 24),
           _cartaoMinhasDisciplinas(context),
           const SizedBox(height: 24),
@@ -461,6 +460,105 @@ class _InicioScreenState extends State<InicioScreen> {
           ElevatedButton(
             onPressed: _irParaDisciplinas,
             child: const Text('Ir para Disciplinas'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Quadrado roxo com a inicial do nome, no lugar da foto.
+  Widget _inicialDoNome(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return ColoredBox(
+      color: cores.primary,
+      child: Center(
+        child: _nome.isEmpty
+            ? Icon(Icons.person, size: 36, color: cores.onPrimary)
+            : Text(
+                _nome.characters.first.toUpperCase(),
+                style: tema.textTheme.headlineMedium?.copyWith(color: cores.onPrimary),
+              ),
+      ),
+    );
+  }
+
+  /// Topo da tela: foto (ou inicial do nome), saudação e etiqueta do papel.
+  Widget _topo(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final rotuloPapel = _rotuloPapel;
+    final urlFoto = _urlFoto;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: cores.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          // Sem foto, ou se ela não carregar, aparece a inicial do nome.
+          ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox.square(
+                dimension: 72,
+                child: urlFoto == null
+                    ? _inicialDoNome(context)
+                    : Image.network(
+                        urlFoto,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, erro, _) {
+                          debugPrint('Erro ao carregar a foto: $erro');
+                          return _inicialDoNome(context);
+                        },
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _nome.isEmpty ? 'Olá!' : 'Olá,',
+                  style: tema.textTheme.bodyLarge?.copyWith(color: cores.onPrimaryContainer),
+                ),
+                if (_nome.isNotEmpty)
+                  Text(
+                    _nome,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.titleLarge?.copyWith(
+                      color: cores.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                if (rotuloPapel != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: cores.primary,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_iconePapel, size: 16, color: cores.onPrimary),
+                        const SizedBox(width: 6),
+                        Text(
+                          rotuloPapel,
+                          style: tema.textTheme.labelLarge?.copyWith(color: cores.onPrimary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
