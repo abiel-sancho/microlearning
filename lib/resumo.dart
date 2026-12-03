@@ -3,7 +3,6 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/questoes_aluno.dart';
 import 'package:testeapp/quill_midia.dart';
-import 'package:testeapp/tema.dart';
 
 /// Leitura de um microconteúdo (tabela `microconteudos`).
 ///
@@ -407,7 +406,7 @@ class _ResumoState extends State<Resumo> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
                 _cabecalho(context, micro),
-                const SizedBox(height: 16),
+                const Divider(height: 32),
                 _secao(
                   context,
                   null,
@@ -424,6 +423,8 @@ class _ResumoState extends State<Resumo> {
             ),
           ),
         ),
+        // Separa a leitura do botão das questões.
+        const Divider(height: 1),
         SafeArea(
           top: false,
           child: Padding(
@@ -540,21 +541,18 @@ class _ResumoState extends State<Resumo> {
         _ => null,
       };
 
-  /// Cartão com título opcional, no mesmo estilo dos demais cartões do app.
+  /// Parte do conteúdo com título opcional. Sem caixa nem borda, para a
+  /// leitura ser contínua (etapa 57).
   Widget _secao(BuildContext context, String? titulo, Widget filho) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: AppTema.cartao(context, sombra: false),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (titulo != null) ...[
-            Text(titulo, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-          ],
-          filho,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (titulo != null) ...[
+          Text(titulo, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
         ],
-      ),
+        filho,
+      ],
     );
   }
 
@@ -584,7 +582,7 @@ class _ResumoState extends State<Resumo> {
 
     final tema = Theme.of(context);
     return [
-      const SizedBox(height: 16),
+      const Divider(height: 32),
       Text('Referências', style: tema.textTheme.titleSmall),
       const SizedBox(height: 4),
       for (final r in lista)
