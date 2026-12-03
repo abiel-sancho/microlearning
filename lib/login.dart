@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/inicio.dart';
@@ -18,6 +20,9 @@ class Login extends StatefulWidget {
 enum _Modo { entrar, criarConta, recuperarSenha }
 
 class _LoginState extends State<Login> {
+  /// Espaço entre o formulário e as bordas da tela.
+  static const double _margem = 24;
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _senhaController = TextEditingController();
@@ -237,164 +242,227 @@ class _LoginState extends State<Login> {
     );
   }
 
+  /// Decoração comum dos campos: mais altos que o padrão do tema, e com o
+  /// aviso de erro em até duas linhas, para não ficar cortado.
+  InputDecoration _decoracao({
+    required IconData icone,
+    required String rotulo,
+    Widget? sufixo,
+  }) {
+    return InputDecoration(
+      prefixIcon: Icon(icone),
+      label: Text(rotulo),
+      suffixIcon: sufixo,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      errorMaxLines: 2,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cores = Theme.of(context).colorScheme;
+    final textos = Theme.of(context).textTheme;
     final entrando = _modo == _Modo.entrar;
     final criando = _modo == _Modo.criarConta;
     final recuperando = _modo == _Modo.recuperarSenha;
 
     return Scaffold(
-      // Rola quando o teclado abre, em vez de estourar a tela.
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(60, 100, 60, 24),
-        child: Center(
-          // Em tablet e na web o formulário não estica além de 400 px.
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: AutofillGroup(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: Image.asset(
-                          'assets/icon/logoapp.png',
-                          width: 120,
-                          height: 120,
-                          semanticLabel: 'Logo do MicroLearning App',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
-                      textInputAction: recuperando
-                          ? TextInputAction.done
-                          : TextInputAction.next,
-                      validator: _validarEmail,
-                      onFieldSubmitted: (_) {
-                        if (recuperando) _enviar();
-                      },
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.email),
-                        label: Text('Digite seu email:'),
-                      ),
-                    ),
-
-                    if (!recuperando) ...[
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _senhaController,
-                        obscureText: _ocultarSenha,
-                        autofillHints: entrando
-                            ? const [AutofillHints.password]
-                            : const [AutofillHints.newPassword],
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        textInputAction: entrando
-                            ? TextInputAction.done
-                            : TextInputAction.next,
-                        validator: _validarSenha,
-                        onFieldSubmitted: (_) {
-                          if (entrando) _enviar();
-                        },
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.lock),
-                          label: const Text('Senha:'),
-                          suffixIcon: _botaoVisibilidade(
-                            oculto: _ocultarSenha,
-                            aoTocar: () =>
-                                setState(() => _ocultarSenha = !_ocultarSenha),
-                          ),
-                        ),
-                      ),
-                    ],
-
-                    if (criando) ...[
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _confirmarSenhaController,
-                        obscureText: _ocultarConfirmacao,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        textInputAction: TextInputAction.next,
-                        validator: _validarConfirmacao,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.lock),
-                          label: const Text('Confirme a senha'),
-                          suffixIcon: _botaoVisibilidade(
-                            oculto: _ocultarConfirmacao,
-                            aoTocar: () => setState(
-                              () => _ocultarConfirmacao = !_ocultarConfirmacao,
+      body: SafeArea(
+        child: LayoutBuilder(
+          // Rola quando o teclado abre, em vez de estourar a tela. A altura
+          // mínima (a da tela, menos as margens) centraliza o formulário.
+          builder: (context, limites) => SingleChildScrollView(
+            padding: const EdgeInsets.all(_margem),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(0, limites.maxHeight - 2 * _margem),
+              ),
+              child: Center(
+                // Em tablet e na web o formulário não estica além de 400 px.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: AutofillGroup(
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(28),
+                              child: Image.asset(
+                                'assets/icon/logoapp.png',
+                                width: 120,
+                                height: 120,
+                                semanticLabel: 'Logo do MicroLearning App',
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _nomeController,
-                        autofillHints: const [AutofillHints.name],
-                        textCapitalization: TextCapitalization.words,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        textInputAction: TextInputAction.done,
-                        validator: _validarNome,
-                        onFieldSubmitted: (_) => _enviar(),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.person),
-                          label: Text('Nome'),
-                        ),
-                      ),
-                    ],
+                          const SizedBox(height: 16),
+                          Text(
+                            'MicroLearning App',
+                            textAlign: TextAlign.center,
+                            style: textos.headlineSmall?.copyWith(
+                              color: cores.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            switch (_modo) {
+                              _Modo.entrar => 'Entre na sua conta',
+                              _Modo.criarConta => 'Crie sua conta',
+                              _Modo.recuperarSenha => 'Recupere sua senha',
+                            },
+                            textAlign: TextAlign.center,
+                            style: textos.bodyLarge?.copyWith(
+                              color: cores.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
 
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      // Desligado enquanto espera o Supabase: evita clique duplo.
-                      onPressed: _carregando ? null : _enviar,
-                      child: _carregando
-                          ? SizedBox(
-                              height: 16,
-                              width: 16,
-                              child: CircularProgressIndicator(
-                                color: Theme.of(context).colorScheme.primary,
-                                strokeWidth: 1.5,
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            textInputAction: recuperando
+                                ? TextInputAction.done
+                                : TextInputAction.next,
+                            validator: _validarEmail,
+                            onFieldSubmitted: (_) {
+                              if (recuperando) _enviar();
+                            },
+                            decoration: _decoracao(
+                              icone: Icons.email,
+                              rotulo: 'Digite seu email:',
+                            ),
+                          ),
+
+                          if (!recuperando) ...[
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _senhaController,
+                              obscureText: _ocultarSenha,
+                              autofillHints: entrando
+                                  ? const [AutofillHints.password]
+                                  : const [AutofillHints.newPassword],
+                              autovalidateMode: AutovalidateMode.onUserInteraction,
+                              textInputAction: entrando
+                                  ? TextInputAction.done
+                                  : TextInputAction.next,
+                              validator: _validarSenha,
+                              onFieldSubmitted: (_) {
+                                if (entrando) _enviar();
+                              },
+                              decoration: _decoracao(
+                                icone: Icons.lock,
+                                rotulo: 'Senha:',
+                                sufixo: _botaoVisibilidade(
+                                  oculto: _ocultarSenha,
+                                  aoTocar: () =>
+                                      setState(() => _ocultarSenha = !_ocultarSenha),
+                                ),
                               ),
-                            )
-                          : Text(switch (_modo) {
-                              _Modo.entrar => 'Entrar',
-                              _Modo.criarConta => 'Criar conta',
-                              _Modo.recuperarSenha =>
-                                'Enviar email de redefinição de senha',
-                            }),
-                    ),
-                    const SizedBox(height: 16),
+                            ),
+                          ],
 
-                    if (entrando)
-                      TextButton(
-                        onPressed: () => _trocarModo(_Modo.recuperarSenha),
-                        child: const Text('Esqueceu a senha?'),
+                          if (entrando)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _carregando
+                                    ? null
+                                    : () => _trocarModo(_Modo.recuperarSenha),
+                                child: const Text('Esqueceu a senha?'),
+                              ),
+                            ),
+
+                          if (criando) ...[
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _confirmarSenhaController,
+                              obscureText: _ocultarConfirmacao,
+                              autovalidateMode: AutovalidateMode.onUserInteraction,
+                              textInputAction: TextInputAction.next,
+                              validator: _validarConfirmacao,
+                              decoration: _decoracao(
+                                icone: Icons.lock,
+                                rotulo: 'Confirme a senha',
+                                sufixo: _botaoVisibilidade(
+                                  oculto: _ocultarConfirmacao,
+                                  aoTocar: () => setState(
+                                    () => _ocultarConfirmacao = !_ocultarConfirmacao,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _nomeController,
+                              autofillHints: const [AutofillHints.name],
+                              textCapitalization: TextCapitalization.words,
+                              autovalidateMode: AutovalidateMode.onUserInteraction,
+                              textInputAction: TextInputAction.done,
+                              validator: _validarNome,
+                              onFieldSubmitted: (_) => _enviar(),
+                              decoration: _decoracao(
+                                icone: Icons.person,
+                                rotulo: 'Nome',
+                              ),
+                            ),
+                          ],
+
+                          SizedBox(height: entrando ? 8 : 16),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                            ),
+                            // Desligado enquanto espera o Supabase: evita clique duplo.
+                            onPressed: _carregando ? null : _enviar,
+                            child: _carregando
+                                ? SizedBox(
+                                    height: 16,
+                                    width: 16,
+                                    child: CircularProgressIndicator(
+                                      color: cores.primary,
+                                      strokeWidth: 1.5,
+                                    ),
+                                  )
+                                : Text(switch (_modo) {
+                                    _Modo.entrar => 'Entrar',
+                                    _Modo.criarConta => 'Criar conta',
+                                    _Modo.recuperarSenha =>
+                                      'Enviar email de redefinição de senha',
+                                  }),
+                          ),
+                          const SizedBox(height: 16),
+
+                          if (recuperando)
+                            TextButton(
+                              onPressed: _carregando
+                                  ? null
+                                  : () => _trocarModo(_Modo.entrar),
+                              child: const Text('Voltar para Login'),
+                            )
+                          else
+                            TextButton(
+                              // Desligado durante a espera, como o botão principal.
+                              onPressed: _carregando
+                                  ? null
+                                  : () => _trocarModo(
+                                      entrando ? _Modo.criarConta : _Modo.entrar,
+                                    ),
+                              child: Text(
+                                entrando
+                                    ? 'Não tem uma conta? Criar'
+                                    : 'Já tem uma conta? Entrar',
+                              ),
+                            ),
+                        ],
                       ),
-                    if (recuperando)
-                      TextButton(
-                        onPressed: () => _trocarModo(_Modo.entrar),
-                        child: const Text('Voltar para Login'),
-                      )
-                    else
-                      TextButton(
-                        onPressed: () => _trocarModo(
-                          entrando ? _Modo.criarConta : _Modo.entrar,
-                        ),
-                        child: Text(
-                          entrando
-                              ? 'Não tem uma conta? Criar'
-                              : 'Já tem uma conta? Entrar',
-                        ),
-                      ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
