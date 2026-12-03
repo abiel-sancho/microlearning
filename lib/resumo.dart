@@ -220,6 +220,8 @@ class _ResumoState extends State<Resumo> {
     // "'_dependents.isEmpty': is not true" (etapa 30).
     final descricao = await showDialog<String>(
       context: context,
+      // Um toque fora não fecha: o texto digitado se perderia.
+      barrierDismissible: false,
       builder: (contexto) => const _DialogoReporte(),
     );
     if (descricao == null || descricao.isEmpty || !mounted) return;
@@ -642,21 +644,35 @@ class _DialogoReporteState extends State<_DialogoReporte> {
     final valido = _texto.text.trim().isNotEmpty;
     return AlertDialog(
       title: const Text('Reportar erro'),
+      // Margem menor que a padrão: sobra mais largura para escrever no celular.
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      // Rola quando o teclado ocupa parte da tela.
+      scrollable: true,
       content: SizedBox(
         width: 500,
-        height: 100,
-        child: TextField(
-          controller: _texto,
-          autofocus: true,
-          maxLength: 1000,
-          minLines: 6,
-          maxLines: null,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'O que está errado?',
-            hintText: 'Ex.: a data da Lei Áurea no 2º parágrafo está errada.',
-            border: OutlineInputBorder(),
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('O autor e a coordenação vão ler o seu reporte.'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _texto,
+              autofocus: true,
+              maxLength: 1000,
+              minLines: 4,
+              maxLines: 8,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'O que está errado?',
+                hintText: 'Ex.: a data da Lei Áurea no 2º parágrafo está errada.',
+                hintMaxLines: 3,
+                alignLabelWithHint: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
