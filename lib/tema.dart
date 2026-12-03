@@ -86,12 +86,18 @@ class AppTema {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
+        // Cantos de baixo arredondados (etapa 60).
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+        ),
         titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
           color: cores.onPrimaryContainer,
         ),
       ),
+      // Sem a linha embaixo das abas: ela sairia da curva da barra do topo.
+      tabBarTheme: const TabBarThemeData(dividerColor: Colors.transparent),
       cardTheme: CardThemeData(
         color: cores.surfaceContainerLowest,
         // Sem borda: a sombra leve separa o cartão do fundo (etapa 56).
