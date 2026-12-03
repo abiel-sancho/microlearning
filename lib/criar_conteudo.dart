@@ -954,18 +954,71 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
           onChanged: (valor) => setState(() => _bloom = valor),
         );
       case 'dificuldade':
-        return SegmentedButton<String>(
-          emptySelectionAllowed: true,
-          showSelectedIcon: false,
-          segments: [
-            for (final e in _dificuldades.entries)
-              ButtonSegment(value: e.key, label: Text(e.value)),
-          ],
-          selected: {?_dificuldade},
-          onSelectionChanged: (s) => setState(() => _dificuldade = s.isEmpty ? null : s.first),
-        );
+        return _campoDificuldade();
     }
     return null;
+  }
+
+  /// Dificuldade: três botões do mesmo tamanho, com barrinhas. Tocar de novo
+  /// no escolhido desmarca.
+  Widget _campoDificuldade() {
+    return Row(
+      children: [
+        for (final (i, e) in _dificuldades.entries.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(child: _opcaoDificuldade(e.key, e.value)),
+        ],
+      ],
+    );
+  }
+
+  Widget _opcaoDificuldade(String valor, String rotulo) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final escolhida = _dificuldade == valor;
+    final cor = escolhida ? cores.onPrimaryContainer : cores.onSurfaceVariant;
+    final icone = switch (valor) {
+      'facil' => Icons.signal_cellular_alt_1_bar,
+      'media' => Icons.signal_cellular_alt_2_bar,
+      _ => Icons.signal_cellular_alt,
+    };
+
+    return Semantics(
+      button: true,
+      selected: escolhida,
+      child: Material(
+        color: escolhida ? cores.primaryContainer : cores.surfaceContainerLowest,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: escolhida ? cores.primary : cores.outlineVariant,
+            width: escolhida ? 1.5 : 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: () => setState(() => _dificuldade = escolhida ? null : valor),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icone, color: cor),
+                const SizedBox(height: 4),
+                Text(
+                  rotulo,
+                  textAlign: TextAlign.center,
+                  style: tema.textTheme.labelLarge?.copyWith(
+                    color: cor,
+                    fontWeight: escolhida ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Lista de caixas de texto com "Adicionar" e remover (pré-requisitos, referências).
