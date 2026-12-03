@@ -242,19 +242,34 @@ class _LoginState extends State<Login> {
     );
   }
 
-  /// Decoração comum dos campos: mais altos que o padrão do tema, e com o
-  /// aviso de erro em até duas linhas, para não ficar cortado.
+  /// Decoração comum dos campos: sem borda e com sombra, só nesta tela. A linha
+  /// aparece no campo tocado e no campo com erro. O aviso de erro tem até duas
+  /// linhas, para não ficar cortado.
   InputDecoration _decoracao({
     required IconData icone,
     required String rotulo,
     Widget? sufixo,
   }) {
+    final cores = Theme.of(context).colorScheme;
+    _BordaComSombra borda(BorderSide linha) => _BordaComSombra(
+      borderSide: linha,
+      corDaSombra: cores.shadow.withValues(alpha: 0.18),
+    );
+    final semLinha = borda(BorderSide.none);
+    final linhaDeErro = borda(BorderSide(color: cores.error, width: 1.5));
+
     return InputDecoration(
       prefixIcon: Icon(icone),
       label: Text(rotulo),
       suffixIcon: sufixo,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      // O rótulo sobe para dentro do campo, por isso a margem vertical é menor.
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       errorMaxLines: 2,
+      border: semLinha,
+      enabledBorder: semLinha,
+      focusedBorder: borda(BorderSide(color: cores.primary, width: 1.5)),
+      errorBorder: linhaDeErro,
+      focusedErrorBorder: linhaDeErro,
     );
   }
 
@@ -471,4 +486,89 @@ class _LoginState extends State<Login> {
       ),
     );
   }
+}
+
+/// Borda dos campos do login: desenha uma sombra em volta da caixa e, se houver,
+/// a linha (campo tocado ou com erro).
+///
+/// A sombra fica na borda, e não num `Card` em volta do campo, porque assim ela
+/// não cresce quando o aviso de erro aparece embaixo.
+class _BordaComSombra extends OutlineInputBorder {
+  const _BordaComSombra({
+    required this.corDaSombra,
+    super.borderSide = BorderSide.none,
+    super.borderRadius = const BorderRadius.all(Radius.circular(12)),
+  });
+
+  final Color corDaSombra;
+
+  /// `false` faz o rótulo subir para dentro do campo, e não para cima da borda.
+  @override
+  bool get isOutline => false;
+
+  @override
+  _BordaComSombra copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) {
+    return _BordaComSombra(
+      corDaSombra: corDaSombra,
+      borderSide: borderSide ?? this.borderSide,
+      borderRadius: borderRadius ?? this.borderRadius,
+    );
+  }
+
+  // Sem estes dois, a sombra sumiria durante a animação de troca de borda.
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is _BordaComSombra
+      ? copyWith(borderSide: BorderSide.lerp(a.borderSide, borderSide, t))
+      : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is _BordaComSombra
+      ? copyWith(borderSide: BorderSide.lerp(borderSide, b.borderSide, t))
+      : super.lerpTo(b, t);
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0.0,
+    double gapPercentage = 0.0,
+    TextDirection? textDirection,
+  }) {
+    final caixa = borderRadius.toRRect(rect);
+    final sombra = BoxShadow(
+      color: corDaSombra,
+      blurRadius: 14,
+      offset: const Offset(0, 5),
+    );
+
+    // A borda é pintada por cima do fundo: o recorte deixa a sombra só do lado
+    // de fora da caixa.
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect.inflate(40))
+        ..addRRect(caixa),
+    );
+    canvas.drawRRect(caixa.shift(sombra.offset), sombra.toPaint());
+    canvas.restore();
+
+    if (borderSide != BorderSide.none) {
+      super.paint(canvas, rect, textDirection: textDirection);
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      super == other &&
+      other is _BordaComSombra &&
+      other.corDaSombra == corDaSombra;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, corDaSombra);
 }
