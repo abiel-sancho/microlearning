@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:testeapp/estado_vazio.dart';
 import 'package:testeapp/resumo.dart';
 import 'package:testeapp/tema.dart';
 
@@ -121,8 +122,22 @@ class _ReportesErroState extends State<ReportesErro> {
             final resolvidos = todos.where((r) => r['status'] == 'resolvido').toList();
             return TabBarView(
               children: [
-                _lista(abertos, 'Nenhum reporte aberto.'),
-                _lista(resolvidos, 'Nenhum reporte resolvido.'),
+                _lista(
+                  abertos,
+                  const EstadoVazio(
+                    icone: Icons.verified_user_outlined,
+                    titulo: 'Nenhum erro por aqui!',
+                    texto: 'Nenhum reporte aberto.',
+                  ),
+                ),
+                _lista(
+                  resolvidos,
+                  const EstadoVazio(
+                    icone: Icons.inventory_2_outlined,
+                    titulo: 'Nada resolvido ainda',
+                    texto: 'Os reportes resolvidos aparecem aqui.',
+                  ),
+                ),
               ],
             );
           },
@@ -131,15 +146,15 @@ class _ReportesErroState extends State<ReportesErro> {
     );
   }
 
-  Widget _lista(List<Map<String, dynamic>> reportes, String vazio) {
+  Widget _lista(List<Map<String, dynamic>> reportes, Widget vazio) {
     return RefreshIndicator(
       onRefresh: () async => _recarregar(),
       child: reportes.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
-                const SizedBox(height: 120),
-                Center(child: Text(vazio)),
+                const SizedBox(height: 80),
+                vazio,
               ],
             )
           : ListView(

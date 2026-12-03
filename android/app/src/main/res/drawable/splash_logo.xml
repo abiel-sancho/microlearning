@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo da tela de abertura, sem fundo (etapa 62). Mesmo desenho de
+     assets/icon/logoapp.png, em vetor: nítido em qualquer tamanho. A escala
+     deixa o desenho dentro do círculo que o Android 12 ou mais novo recorta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.66"
+        android:scaleY="0.66">
+        <!-- Celular -->
+        <path
+            android:fillColor="#FFE3E6EB"
+            android:fillType="evenOdd"
+            android:pathData="M278,107H746A47,47 0 0 1 793,154V870A47,47 0 0 1 746,917H278A47,47 0 0 1 231,870V154A47,47 0 0 1 278,107ZM310,150H715A47,47 0 0 1 762,197V827A47,47 0 0 1 715,874H310A47,47 0 0 1 263,827V197A47,47 0 0 1 310,150Z" />
+        <!-- Livros em pé -->
+        <path
+            android:fillColor="#FFE3E6EB"
+            android:fillType="evenOdd"
+            android:pathData="M321,385H354A32,32 0 0 1 386,417V698A32,32 0 0 1 354,730H321A32,32 0 0 1 289,698V417A32,32 0 0 1 321,385ZM430,341H463A32,32 0 0 1 495,373V698A32,32 0 0 1 463,730H430A32,32 0 0 1 398,698V373A32,32 0 0 1 430,341Z" />
+        <!-- Relógio (os ponteiros são vazados) -->
+        <path
+            android:fillColor="#FFE3E6EB"
+            android:fillType="evenOdd"
+            android:pathData="M508,308A116,116 0 1 1 740,308A116,116 0 1 1 508,308ZM604,243.5A15.5,15.5 0 0 1 635,243.5V301H661A16,16 0 0 1 661,333H620A16,16 0 0 1 604,317Z" />
+        <!-- Botão -->
+        <path
+            android:fillColor="#FFE3E6EB"
+            android:fillType="evenOdd"
+            android:pathData="M467,813A45,45 0 1 1 557,813A45,45 0 1 1 467,813Z" />
+        <!-- Livro inclinado -->
+        <group
+            android:pivotX="603.5"
+            android:pivotY="592.5"
+            android:rotation="-30">
+            <path
+                android:fillColor="#FFE3E6EB"
+                android:pathData="M587,448H620A32,32 0 0 1 652,480V705A32,32 0 0 1 620,737H587A32,32 0 0 1 555,705V480A32,32 0 0 1 587,448Z" />
+        </group>
+    </group>
+</vector>

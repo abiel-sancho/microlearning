@@ -205,7 +205,7 @@ class _CorpoDaPreviaState extends State<CorpoDaPrevia> {
         _faixa(context),
         const SizedBox(height: 16),
         _cabecalho(context, dados),
-        const SizedBox(height: 16),
+        const Divider(height: 32),
         _secao(
           context,
           null,
@@ -218,7 +218,7 @@ class _CorpoDaPreviaState extends State<CorpoDaPrevia> {
           _secao(context, 'Exemplo resolvido', _leitorQuill(context, exemplo)),
         ],
         ..._referencias(context, dados.referencias),
-        const SizedBox(height: 16),
+        const Divider(height: 32),
         _questoes(context, dados.questoes),
         const SizedBox(height: 16),
         _dadosDaRevisao(context, dados),
@@ -289,20 +289,17 @@ class _CorpoDaPreviaState extends State<CorpoDaPrevia> {
     );
   }
 
+  /// Parte do conteúdo, sem caixa, como em `resumo.dart` (etapa 57).
   Widget _secao(BuildContext context, String? titulo, Widget filho) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: AppTema.cartao(context, sombra: false),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (titulo != null) ...[
-            Text(titulo, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-          ],
-          filho,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (titulo != null) ...[
+          Text(titulo, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
         ],
-      ),
+        filho,
+      ],
     );
   }
 
@@ -323,7 +320,7 @@ class _CorpoDaPreviaState extends State<CorpoDaPrevia> {
   List<Widget> _referencias(BuildContext context, List<String> lista) {
     final tema = Theme.of(context);
     return [
-      const SizedBox(height: 16),
+      const Divider(height: 32),
       Text('Referências', style: tema.textTheme.titleSmall),
       const SizedBox(height: 4),
       if (lista.isEmpty)
@@ -433,7 +430,7 @@ class _CorpoDaPreviaState extends State<CorpoDaPrevia> {
           ])),
         );
     return Container(
-      decoration: AppTema.cartao(context, sombra: false),
+      decoration: AppTema.cartao(context),
       child: Theme(
         // Sem as linhas que o ExpansionTile desenha ao abrir.
         data: tema.copyWith(dividerColor: Colors.transparent),

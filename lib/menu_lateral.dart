@@ -208,72 +208,144 @@ class _MenuLateralState extends State<MenuLateral> {
   // Interface
   // ---------------------------------------------------------------------------
 
+  IconData get _iconePapel => switch (_papel) {
+        'professor' => Icons.school,
+        'admin' => Icons.shield,
+        _ => Icons.backpack,
+      };
+
+  /// Topo do menu, no estilo do Início (etapa 59): foto, nome e papel. A
+  /// altura acompanha o texto, para o nome não ser cortado.
+  Widget _topo(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+
+    return Container(
+      color: cores.primaryContainer,
+      // Em cima, desconta também a barra de status.
+      padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 24, 16, 24),
+      child: Row(
+        children: [
+          Tooltip(
+            message: 'Trocar foto',
+            child: GestureDetector(
+              onTap: _trocarFoto,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox.square(
+                  dimension: 72,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _foto(context),
+                      if (_enviando)
+                        ColoredBox(
+                          color: cores.scrim.withValues(alpha: 0.4),
+                          child: const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 3,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _nome.isEmpty ? '???' : _nome,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.textTheme.titleMedium?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: cores.onPrimaryContainer,
+                  ),
+                ),
+                if (_papelConhecido) ...[
+                  const SizedBox(height: 8),
+                  _etiquetaPapel(context),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Foto em envio, foto salva ou a inicial do nome (também se a foto falhar).
+  Widget _foto(BuildContext context) {
+    final arquivo = _arquivoFoto;
+    if (arquivo != null) return Image.memory(arquivo, fit: BoxFit.cover);
+    final url = _avatarUrl;
+    if (url == null) return _inicialDoNome(context);
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      errorBuilder: (context, erro, _) {
+        debugPrint('Erro ao carregar a foto (menu): $erro');
+        return _inicialDoNome(context);
+      },
+    );
+  }
+
+  Widget _inicialDoNome(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return ColoredBox(
+      color: cores.primary,
+      child: Center(
+        child: _nome.isEmpty
+            ? Icon(Icons.person, size: 36, color: cores.onPrimary)
+            : Text(
+                _nome.characters.first.toUpperCase(),
+                style: tema.textTheme.headlineMedium?.copyWith(color: cores.onPrimary),
+              ),
+      ),
+    );
+  }
+
+  Widget _etiquetaPapel(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: cores.primary,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(_iconePapel, size: 16, color: cores.onPrimary),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              _rotuloPapel,
+              style: tema.textTheme.labelLarge?.copyWith(color: cores.onPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final foto = _arquivoFoto != null
-        ? MemoryImage(_arquivoFoto!)
-        : (_avatarUrl != null ? NetworkImage(_avatarUrl!) : null) as ImageProvider?;
-
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
         children: <Widget>[
-          DrawerHeader(
-            decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: _trocarFoto,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircleAvatar(
-                        radius: 40,
-                        backgroundColor: Colors.grey[300],
-                        backgroundImage: foto,
-                        child: foto == null
-                            ? const Icon(Icons.person, size: 40, color: Colors.grey)
-                            : null,
-                      ),
-                      if (_enviando)
-                        const SizedBox(
-                          width: 80,
-                          height: 80,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 25),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _nome.isEmpty ? '???' : _nome,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        _papelConhecido ? _rotuloPapel : '',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _topo(context),
+          const SizedBox(height: 8),
           if (_podeCriarConteudo) ...[
             ListTile(
               leading: const Icon(Icons.message),

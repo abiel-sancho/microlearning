@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:testeapp/estado_vazio.dart';
 import 'package:testeapp/resumo.dart';
 import 'package:testeapp/tema.dart';
 
@@ -94,8 +95,12 @@ class _RevisoesPendentesState extends State<RevisoesPendentes> {
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: const [
-                      SizedBox(height: 120),
-                      _Aviso(texto: 'Nenhum conteúdo aguardando revisão.'),
+                      SizedBox(height: 80),
+                      EstadoVazio(
+                        icone: Icons.assignment_turned_in_outlined,
+                        titulo: 'Tudo em dia!',
+                        texto: 'Nenhum conteúdo aguardando revisão.',
+                      ),
                     ],
                   )
                 : _admin

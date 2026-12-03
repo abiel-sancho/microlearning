@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Necessária na versão final (release): o app fala com o Supabase. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="testeapp"
+        android:label="MicroLearning App"
         android:name="${applicationName}"
         android:icon="@mipmap/logoapp">
         <activity

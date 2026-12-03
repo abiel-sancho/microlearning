@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/criar_conteudo.dart';
+import 'package:testeapp/estado_vazio.dart';
 import 'package:testeapp/resumo.dart';
 import 'package:testeapp/tema.dart';
 
@@ -352,11 +353,14 @@ class _MinhasState extends State<MeusResumos> {
             child: lista.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      const SizedBox(height: 120),
-                      _aviso('Você ainda não criou nenhum microconteúdo.\n'
-                          'Use "Inserir microconteúdo" no menu ou "Criar microconteúdo" '
-                          'na folha de um tópico.'),
+                    children: const [
+                      SizedBox(height: 80),
+                      EstadoVazio(
+                        icone: Icons.edit_note,
+                        titulo: 'Crie seu primeiro microconteúdo',
+                        texto: 'Use "Inserir microconteúdo" no menu ou "Criar microconteúdo" '
+                            'na folha de um tópico.',
+                      ),
                     ],
                   )
                 : ListView.separated(
@@ -451,16 +455,19 @@ class _MinhasState extends State<MeusResumos> {
               IconButton(
                 tooltip: 'Enviar para revisão',
                 icon: const Icon(Icons.send_outlined),
+                color: tema.colorScheme.primary,
                 onPressed: () => _enviarParaRevisao(micro),
               ),
               IconButton(
                 tooltip: 'Editar rascunho',
                 icon: const Icon(Icons.edit_outlined),
+                color: tema.colorScheme.primary,
                 onPressed: () => _editar(micro),
               ),
               IconButton(
                 tooltip: correcao ? 'Desistir da correção' : 'Excluir rascunho',
-                icon: const Icon(Icons.delete),
+                icon: const Icon(Icons.delete_outline),
+                color: tema.colorScheme.error,
                 onPressed: () => _apagar(micro),
               ),
             ],
@@ -468,6 +475,7 @@ class _MinhasState extends State<MeusResumos> {
               IconButton(
                 tooltip: 'Retirar da revisão',
                 icon: const Icon(Icons.undo),
+                color: tema.colorScheme.primary,
                 onPressed: () => _retirarDaRevisao(micro),
               ),
             // Correção já em revisão fica travada: nada a abrir aqui.
@@ -475,6 +483,7 @@ class _MinhasState extends State<MeusResumos> {
               IconButton(
                 tooltip: correcaoAberta == null ? 'Corrigir' : 'Continuar correção',
                 icon: const Icon(Icons.edit_note),
+                color: tema.colorScheme.primary,
                 onPressed: () => _corrigir(micro, jaExiste: correcaoAberta != null),
               ),
           ],
