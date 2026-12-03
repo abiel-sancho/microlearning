@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/criar_conteudo.dart';
+import 'package:testeapp/estado_vazio.dart';
 import 'package:testeapp/resumo.dart';
 import 'package:testeapp/tema.dart';
 
@@ -352,11 +353,14 @@ class _MinhasState extends State<MeusResumos> {
             child: lista.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      const SizedBox(height: 120),
-                      _aviso('Você ainda não criou nenhum microconteúdo.\n'
-                          'Use "Inserir microconteúdo" no menu ou "Criar microconteúdo" '
-                          'na folha de um tópico.'),
+                    children: const [
+                      SizedBox(height: 80),
+                      EstadoVazio(
+                        icone: Icons.edit_note,
+                        titulo: 'Crie seu primeiro microconteúdo',
+                        texto: 'Use "Inserir microconteúdo" no menu ou "Criar microconteúdo" '
+                            'na folha de um tópico.',
+                      ),
                     ],
                   )
                 : ListView.separated(

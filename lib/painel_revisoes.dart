@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:testeapp/estado_vazio.dart';
 import 'package:testeapp/questoes_aluno.dart';
 import 'package:testeapp/resumo.dart';
 import 'package:testeapp/tema.dart';
@@ -153,11 +154,19 @@ class _PainelRevisoesState extends State<PainelRevisoes> {
 
           final grupos = snapshot.data ?? const <_Grupo>[];
           if (grupos.isEmpty) {
-            return _mensagem(
-              context,
-              Icons.event_available,
-              'Nenhuma revisão para hoje.\n'
-              'Quando você errar uma questão, ela volta aqui no dia certo.',
+            return RefreshIndicator(
+              onRefresh: () async => _recarregar(),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [
+                  SizedBox(height: 80),
+                  EstadoVazio(
+                    icone: Icons.event_available,
+                    titulo: 'Nenhuma revisão para hoje',
+                    texto: 'Quando você errar uma questão, ela volta aqui no dia certo.',
+                  ),
+                ],
+              ),
             );
           }
 
