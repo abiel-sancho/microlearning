@@ -94,11 +94,12 @@ class AppTema {
       ),
       cardTheme: CardThemeData(
         color: cores.surfaceContainerLowest,
-        elevation: 0,
+        // Sem borda: a sombra leve separa o cartão do fundo (etapa 56).
+        elevation: 2,
+        shadowColor: cores.shadow.withValues(alpha: 0.35),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: cores.outlineVariant),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -212,8 +213,10 @@ class AppTema {
     );
   }
 
-  /// Decoração padrão dos cartões de lista (disciplinas, tópicos e resumos) e
-  /// da caixa do editor de texto: fundo claro, cantos arredondados e borda fina.
+  /// Decoração padrão dos cartões de lista (disciplinas, tópicos e resumos):
+  /// fundo claro, cantos arredondados e sombra leve, sem borda (etapa 56).
+  /// Com `sombra: false` (caixa do editor e caixas de texto), usa borda fina
+  /// no lugar da sombra.
   static BoxDecoration cartao(
     BuildContext context, {
     Color? cor,
@@ -223,11 +226,11 @@ class AppTema {
     return BoxDecoration(
       color: cor ?? cores.surfaceContainerLowest,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: cores.outlineVariant),
+      border: sombra ? null : Border.all(color: cores.outlineVariant),
       boxShadow: sombra
           ? [
               BoxShadow(
-                color: cores.shadow.withValues(alpha: 0.06),
+                color: cores.shadow.withValues(alpha: 0.12),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
