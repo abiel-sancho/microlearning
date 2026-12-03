@@ -943,15 +943,23 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
           onChanged: (valor) => setState(() => _tempo = valor),
         );
       case 'nivel_bloom':
-        return DropdownButton<String>(
-          value: _bloom,
-          hint: const Text('Selecione o nível'),
-          isExpanded: true,
-          items: [
-            for (final e in _niveisBloom.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
+        return Column(
+          children: [
+            DropdownButton<String>(
+              value: _bloom,
+              hint: const Text('Selecione o nível'),
+              isExpanded: true,
+              items: [
+                for (final e in _niveisBloom.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+              ],
+              onChanged: (valor) => setState(() => _bloom = valor),
+            ),
+            TextButton(
+              onPressed: _abrirInfoBloom,
+              child: const Text('Informações sobre a taxonomia de Bloom'),
+            ),
           ],
-          onChanged: (valor) => setState(() => _bloom = valor),
         );
       case 'dificuldade':
         return SegmentedButton<String>(
@@ -1117,6 +1125,37 @@ class _CriarConteudoScreenState extends State<CriarConteudoScreen> {
     }
     setState(() => _exemploController = null);
     exemplo.dispose();
+  }
+
+  /// Popup com informações sobre a taxonomia de Bloom (conteúdo a preencher).
+  void _abrirInfoBloom() {
+    showDialog<void>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Taxonomia de Bloom'),
+        content: const SingleChildScrollView(
+          child: SizedBox(
+            height: 180,
+            width: 380,
+            child: Text(
+              "A Taxonomia de Bloom é uma estrutura hierárquica criada em 1956 pelo "
+              "psicólogo educacional Benjamin Bloom e sua equipe para classificar e "
+              "planejar objetivos de aprendizagem. Ela organiza o desenvolvimento do"
+              " aluno em níveis crescentes de complexidade.\n"
+              "Esses níveis são representados por verbos que definem o que o aluno"
+              " deve ter capacidade de fazer, utilizando os conhecimentos adquiridos.\n"
+              "Em ordem crescente, são: lembrar, entender, aplicar, analisar, avaliar, e criar. "
+              ),
+          )
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Lista de questões, como no layout original, com editar e remover.
