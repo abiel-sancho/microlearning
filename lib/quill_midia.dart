@@ -69,7 +69,7 @@ Future<String?> escolherEEnviarImagem(BuildContext context) async {
     'gif' => 'image/gif',
     _ => 'image/jpeg',
   };
-  final aleatorio = Random.secure().nextInt(1 << 32).toRadixString(16);
+  final aleatorio = Random.secure().nextInt(1 << 31).toRadixString(16);
   final caminho = '${usuario.id}/${DateTime.now().millisecondsSinceEpoch}_$aleatorio.$extensao';
 
   mensageiro.showSnackBar(const SnackBar(
