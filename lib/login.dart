@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:testeapp/inicio.dart';
+import 'package:testeapp/verificar_codigo.dart';
 
 /// Tela de login, cadastro e recuperação de senha.
 ///
@@ -101,19 +102,29 @@ class _LoginState extends State<Login> {
       _mostrarMensagem('Conta criada com sucesso!');
       _irParaInicio();
     } else {
-      // Confirmação de e-mail ligada: precisa clicar no link antes de entrar.
-      _mostrarMensagem(
-        'Conta criada! Enviamos um link de confirmação para o seu email.\n'
-        'Confirme e depois faça login.',
-      );
+      // Confirmação de e-mail ligada: a pessoa digita o código que chegou por
+      // email. Se voltar desta tela, cai no login.
       _trocarModo(_Modo.entrar);
+      _abrirCodigo(TipoCodigo.cadastro);
     }
   }
 
   Future<void> _recuperarSenha() async {
     await _supabase.auth.resetPasswordForEmail(_emailController.text.trim());
-    _mostrarMensagem('Email de redefinição de senha enviado.');
     _trocarModo(_Modo.entrar);
+    _abrirCodigo(TipoCodigo.recuperacao);
+  }
+
+  /// Abre a tela onde se digita o código de 6 dígitos enviado por email.
+  void _abrirCodigo(TipoCodigo tipo) {
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            VerificarCodigo(email: _emailController.text.trim(), tipo: tipo),
+      ),
+    );
   }
 
   /// Troca a tela de login pela tela inicial. Com `pushReplacement`, o botão
